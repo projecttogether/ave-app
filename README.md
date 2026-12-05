@@ -209,7 +209,7 @@ on the runner, or a temporary cluster inside the Docker build. Workflows may use
 only GitHub-owned actions, pinned to full commit SHAs. Dependabot updates those
 pins and npm dependencies weekly.
 
-To reproduce CI locally, install Node.js 22 and Docker, then run:
+To reproduce CI locally, install Node.js 26 and Docker, then run:
 
 ```bash
 npm ci
