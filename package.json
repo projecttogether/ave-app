@@ -48,7 +48,7 @@
     "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "radix-ui": "^1.8.1",
-    "rate-limiter-flexible": "^11.2.0",
+    "rate-limiter-flexible": "^11.6.2",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-number-format": "^5.4.4",
