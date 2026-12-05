@@ -499,7 +499,7 @@ Available to the user themselves (own data) and to admins (any user). The export
 
 | Property | Value |
 |----------|-------|
-| Base image | `node:22-alpine` |
+| Base image | `node:26-alpine` |
 | Build | Multi-stage: `deps` -> `builder` -> `runner` |
 | Runtime user | `nextjs` (UID 1001, GID 1001) -- **non-root** |
 | OS packages | `apk upgrade --no-cache` applied; only `curl` added (Coolify's health check) |
