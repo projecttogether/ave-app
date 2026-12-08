@@ -223,6 +223,7 @@ npm run test:deployment
 
 | Document | Description |
 |----------|-------------|
+| [`docs/VISION.md`](docs/VISION.md) | Product vision and roadmap: purpose, users, principles, direction |
 | [`docs/security.md`](docs/security.md) | Comprehensive security documentation with ISO 27001 control mapping |
 | [`docs/incident-response.md`](docs/incident-response.md) | Security incident response procedure |
 | [`docs/data-classification.md`](docs/data-classification.md) | Data classification policy (Restricted / Confidential / Internal / Public) |
