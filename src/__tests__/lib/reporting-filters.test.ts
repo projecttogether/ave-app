@@ -45,6 +45,13 @@ describe('shared reporting navigation', () => {
     expect(reportingHref('/form/scoring?subOrgId=b1', selection, ['x1'])).toBe('/form/scoring?subOrgId=b1&year=2025')
     expect(reportingHref('/indikatoren', selection, ['x1'])).toContain('subOrgId=a1')
   })
+  it('opens a form at the first openable site of a chosen organization when no site is chosen', () => {
+    const organizationOnly = { ...selection, organizationId: 'b', subOrgId: undefined }
+    expect(reportingHref('/form/operating', organizationOnly, ['a1', 'b1'], options.subOrganizations)).toBe('/form/operating?year=2025&subOrgId=b1')
+    expect(reportingHref('/form/operating', organizationOnly, ['a1'], options.subOrganizations)).toBe('/form/operating?year=2025')
+    expect(reportingHref('/form/operating', selection, ['a1', 'b1'], options.subOrganizations)).toBe('/form/operating?year=2025&subOrgId=a1')
+    expect(reportingHref('/form/operating', { ...organizationOnly, organizationId: undefined }, ['a1', 'b1'], options.subOrganizations)).toBe('/form/operating?year=2025')
+  })
   it('clears a site from another organization and removes admin-only selections for ordinary users', () => {
     expect(validateReportingFilters({ ...selection, organizationId: 'b' }, options).subOrgId).toBeUndefined()
     const normal = { ...options, organizations: undefined, subOrganizations: [options.subOrganizations[0]] }

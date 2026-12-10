@@ -27,6 +27,7 @@ import { yearSchema } from '@/lib/validation'
 import { csvEscape } from '@/lib/csv'
 import { errorSummary, userFacingError } from '@/lib/errors'
 import { validateAnswers } from '@/lib/questions/validation'
+import { canEnterData } from '@/lib/access/data-entry'
 
 // --- Helper: check user can access this org ---
 async function assertOrgAccess(orgId: string) {
@@ -82,9 +83,10 @@ export async function getQualitativeResponses(
   orgId: string,
   subOrgId: string,
   year: number
-): Promise<QualitativeFormData> {
+): Promise<{ data: QualitativeFormData; canWrite: boolean }> {
   await assertOrgAccess(orgId)
 
+  const canWrite = await canEnterData(db, orgId, subOrgId)
   const rows = await db.query.qualitativeResponses.findMany({
     where: and(
       eq(qualitativeResponses.organizationId, orgId),
@@ -114,7 +116,7 @@ export async function getQualitativeResponses(
     formData[row.questionKey] = val
   }
 
-  return formData
+  return { data: formData, canWrite }
 }
 
 /**
@@ -152,6 +154,7 @@ export async function saveAllQualitativeResponses(
     if (!subOrg || subOrg.organizationId !== orgId) {
       return { error: 'Unterorganisation gehört nicht zur angegebenen Organisation' }
     }
+    if (!await canEnterData(db, orgId, subOrgId)) return { error: 'Keine Berechtigung zum Bearbeiten.' }
 
   const userId = profile.id
   const now = new Date()

@@ -26,6 +26,7 @@ export function usePeriodAutosave<T>(period: ReportingPeriod | null, adapter: Pe
     loading: !current || snapshot.loading,
     saving: current && snapshot.saving,
     frozen: current && snapshot.frozen,
+    canWrite: !current || snapshot.canWrite,
     readOnly: !current || snapshot.readOnly,
     hasUnsavedChanges: current && snapshot.hasUnsavedChanges,
     lastSaved: current ? snapshot.lastSaved : null,

@@ -29,7 +29,7 @@ const selectStyle = 'rounded-md border bg-background p-2 text-sm'
 export function QuarterlyEntry() {
   const today = reportingToday()
   const query = useSearchParams().toString()
-  const [kitchens, setKitchens] = useState<{ id: string; name: string }[]>([])
+  const [kitchens, setKitchens] = useState<{ id: string; label: string }[]>([])
   const [selection, setSelection] = useState<Selection | null>(null)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [draft, setDraft] = useState<EntryDraft | null>(null)
@@ -223,7 +223,7 @@ export function QuarterlyEntry() {
           ? { kind: 'year', year: selection.year, index: 1 } : { kind: 'month', year: selection.year, index: (selection.quarter - 1) * 3 + 1 }))
       }} />}
     {selection && <div className="flex flex-wrap gap-4 rounded-lg border p-4">
-      <label className="grid gap-1 text-sm">Betrieb<select className={selectStyle} disabled={busy} value={selection.subOrganizationId} onChange={e => { void load({ ...selection, subOrganizationId: e.target.value }) }}>{kitchens.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}</select></label>
+      <label className="grid gap-1 text-sm">Betrieb<select className={selectStyle} disabled={busy} value={selection.subOrganizationId} onChange={e => { void load({ ...selection, subOrganizationId: e.target.value }) }}>{kitchens.map(k => <option key={k.id} value={k.id}>{k.label}</option>)}</select></label>
       <label className="grid gap-1 text-sm">Jahr<select className={selectStyle} disabled={busy} value={selection.year} onChange={e => { void load({ ...selection, year: Number(e.target.value), quarter: Number(e.target.value) === today.year ? Math.min(selection.quarter, Math.ceil(today.month / 3)) : selection.quarter }) }}>{Array.from({ length: today.year - 2024 }, (_, i) => 2025 + i).map(year => <option key={year}>{year}</option>)}</select></label>
       <label className="grid gap-1 text-sm" hidden={selection.workflow === 'year'}>Quartal<select className={selectStyle} disabled={busy} value={selection.quarter} onChange={e => { void load({ ...selection, quarter: Number(e.target.value) }) }}>{[1, 2, 3, 4].filter(q => selection.year < today.year || q <= Math.ceil(today.month / 3)).map(q => <option key={q} value={q}>Q{q}</option>)}</select></label>
     </div>}

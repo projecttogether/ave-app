@@ -71,7 +71,7 @@ export function ReportingFiltersProvider({ children, options, storageKey }: {
 
   // Canonical URLs fully describe the view, so they render without waiting for storage.
   return <Context.Provider value={{ filters, options, ready: (ready || explicit || !isView) && canonical, pending, notice,
-    href: href => reportingHref(href, filters, options.formSubOrgIds), update }}>{children}</Context.Provider>
+    href: href => reportingHref(href, filters, options.formSubOrgIds, options.subOrganizations), update }}>{children}</Context.Provider>
 }
 
 export function useReportingFilters() {

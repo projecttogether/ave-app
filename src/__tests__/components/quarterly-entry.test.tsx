@@ -17,7 +17,7 @@ vi.mock('@/app/actions/reporting-preferences', () => ({
   confirmAnnualReporting: vi.fn(),
 }))
 vi.mock('@/app/actions/quarterly-entry', () => ({ loadQuarterlyEntry: actions.load, saveQuarterlyDraft: actions.save, publishQuarterlyEntry: actions.publish, previewPeriodConversion: actions.preview }))
-vi.mock('@/app/actions/sub-organizations', () => ({ getUserSubOrganizations: async () => [{ id: 'kitchen-a', name: 'Kitchen A' }, { id: 'kitchen-b', name: 'Kitchen B' }] }))
+vi.mock('@/app/actions/sub-organizations', () => ({ getUserSubOrganizations: async () => [{ id: 'kitchen-a', name: 'Kitchen A', label: 'Kitchen A' }, { id: 'kitchen-b', name: 'Kitchen B', label: 'Kitchen B' }] }))
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }))
 import { QuarterlyEntry } from '@/components/dashboard/quarterly-entry'
 let root: Root, container: HTMLDivElement

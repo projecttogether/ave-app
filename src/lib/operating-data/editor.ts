@@ -15,7 +15,7 @@ export type OperatingSave = {
 }
 
 export type OperatingDataAdapter = {
-  load(period: OperatingPeriod): Promise<{ data: OperatingDataFields; frozen: boolean; quarterly?: boolean; revision?: number; baselineRevision?: number; modeRevision?: number; preferenceRevision?: number; frequency?: ReportingFrequency | null; canEditFrequency?: boolean }>
+  load(period: OperatingPeriod): Promise<{ data: OperatingDataFields; frozen: boolean; quarterly?: boolean; revision?: number; baselineRevision?: number; modeRevision?: number; preferenceRevision?: number; frequency?: ReportingFrequency | null; canEditFrequency?: boolean; canWrite?: boolean }>
   save(request: OperatingSave): Promise<{ error?: string; success?: boolean; revision?: number; baselineRevision?: number; modeRevision?: number; preferenceRevision?: number }>
 }
 
@@ -26,6 +26,7 @@ type Draft = {
   loaded: boolean
   loading: boolean
   frozen: boolean
+  canWrite?: boolean
   quarterly?: boolean
   canEditFrequency?: boolean
   frequency?: ReportingFrequency | null
@@ -54,6 +55,7 @@ export type OperatingEditorState = {
     loaded: boolean
     loading: boolean
     frozen: boolean
+    canWrite?: boolean
     quarterly?: boolean
     canEditFrequency?: boolean
     frequency?: ReportingFrequency | null
@@ -78,7 +80,7 @@ export function createOperatingDataEditor(adapter: OperatingDataAdapter) {
 
   const baselineFor = (draft: Draft) => baselines.get(draft.period.subOrganizationId)
   const dirty = (draft: Draft) => draft.revision > draft.savedRevision || draft.baselineRevision > (baselineFor(draft)?.savedRevision ?? 0)
-  const editable = (draft: Draft) => draft.loaded && !draft.frozen && !draft.quarterly && draft.canEditFrequency !== false && !isFutureReportingPeriod(draft.period.year, draft.period.month)
+  const editable = (draft: Draft) => draft.loaded && !draft.frozen && draft.canWrite !== false && !draft.quarterly && draft.canEditFrequency !== false && !isFutureReportingPeriod(draft.period.year, draft.period.month)
 
   function emit() {
     const draft = selected ? drafts.get(selected) : undefined
@@ -86,7 +88,7 @@ export function createOperatingDataEditor(adapter: OperatingDataAdapter) {
       current: draft ? {
         key: draft.key, period: draft.period,
         data: { ...EMPTY_OPERATING_DATA, ...draft.values, ...baselineFor(draft)?.values },
-        loaded: draft.loaded, loading: draft.loading, frozen: draft.frozen, quarterly: draft.quarterly, canEditFrequency: draft.canEditFrequency, frequency: draft.frequency, preferenceRevision: draft.preferenceRevision, recordRevision: draft.recordRevision,
+        loaded: draft.loaded, loading: draft.loading, frozen: draft.frozen, canWrite: draft.canWrite, quarterly: draft.quarterly, canEditFrequency: draft.canEditFrequency, frequency: draft.frequency, preferenceRevision: draft.preferenceRevision, recordRevision: draft.recordRevision,
         saving: draft.saving, dirty: dirty(draft), lastSaved: draft.lastSaved,
       } : null,
       failures: [...drafts.values()].filter(d => d.error).map(d => ({ key: d.key, period: d.period, error: d.error! })),
@@ -131,6 +133,7 @@ export function createOperatingDataEditor(adapter: OperatingDataAdapter) {
         baseline.recordRevision = response.baselineRevision ?? 0
       }
       draft.frozen = response.frozen
+      draft.canWrite = response.canWrite
       draft.quarterly = response.quarterly
       if (!dirty(draft)) {
         draft.preferenceRevision = response.preferenceRevision

@@ -18,6 +18,7 @@ import { publishOperatingTransaction } from '@/lib/operating-data/write'
 import { hasOperatingValues } from '@/lib/operating-data/coverage'
 import { revalidatePath } from 'next/cache'
 import { userFacingError } from '@/lib/errors'
+import { canEnterData } from '@/lib/access/data-entry'
 
 export type CsvImportResult = { success: boolean; imported: number; total: number; skipped?: number; errors: CsvIssue[] }
 export type CsvPreview = { token: string; total: number; unchanged: number; rows: { kitchen: string; period: string; before: Record<string, unknown>; changes: Record<string, unknown> }[] }
@@ -60,8 +61,7 @@ async function previewIndicatorCsvInternal(formData: FormData): Promise<CsvPrevi
           : and(eq(subOrganizations.name, row.name), eq(subOrganizations.organizationId, profile!.organizationId!)))
         if (candidates.length !== 1) throw new RowIssue('Betrieb nicht eindeutig gefunden. Bitte eine zugängliche Betriebs-ID verwenden.')
         const kitchen = candidates[0]
-        const permission = await tx.execute(sql`SELECT app_private.can_write(${kitchen.organizationId}::uuid, ${kitchen.id}::uuid) AS allowed`)
-        if (!permission.rows[0]?.allowed) throw new RowIssue('Keine Schreibberechtigung für diesen Betrieb.')
+        if (!await canEnterData(tx, kitchen.organizationId, kitchen.id)) throw new RowIssue('Keine Schreibberechtigung für diesen Betrieb.')
         const key = `${kitchen.id}:${periodKey(row.period)}`
         if (seen.has(key)) throw new RowIssue('Doppelte Berichtsperiode in der Datei.')
         seen.add(key)

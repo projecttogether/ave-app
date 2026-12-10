@@ -168,7 +168,8 @@ export function DataEntryForm({ defaultYear, defaultSubOrgId, defaultEntryMode, 
     const isSaving = editing.current?.saving ?? false
     const lastSaved = editing.current?.lastSaved
     const hasUnsavedChanges = editing.current?.dirty ?? false
-    const readOnly = switching || isLoadingData || yearFrozen || futurePeriod || Boolean(editing.current?.quarterly) || editing.current?.canEditFrequency === false
+    const viewOnly = editing.current?.canWrite === false
+    const readOnly = switching || isLoadingData || yearFrozen || viewOnly || futurePeriod || Boolean(editing.current?.quarterly) || editing.current?.canEditFrequency === false
 
     async function changeSelection(next: { site?: string; year?: number; month?: number; frequency?: ReportingFrequency }) {
         if (switching) return
@@ -218,6 +219,10 @@ export function DataEntryForm({ defaultYear, defaultSubOrgId, defaultEntryMode, 
         )
     }
 
+    if (subOrganizations.length === 0) {
+        return <p role="status" className="text-sm text-muted-foreground">Keine zugänglichen Betriebe vorhanden.</p>
+    }
+
     return (
         <div className="space-y-6">
             {selectionError && <p role="alert" className="text-destructive">{selectionError}</p>}
@@ -247,7 +252,7 @@ export function DataEntryForm({ defaultYear, defaultSubOrgId, defaultEntryMode, 
                 <CardContent>
                     <FieldGroup>
                         <div className="flex flex-col md:flex-row gap-4">
-                            {subOrganizations.length > 1 && (
+                            {(subOrganizations.length > 1 || !selectedSubOrg) && (
                                 <Field className="w-full max-w-sm">
                                     <FieldLabel htmlFor="sub-org">Organisation</FieldLabel>
                                     <Select value={selectedSubOrg} disabled={switching} onValueChange={value => { void changeSelection({ site: value }) }}>
@@ -256,7 +261,7 @@ export function DataEntryForm({ defaultYear, defaultSubOrgId, defaultEntryMode, 
                                         </SelectTrigger>
                                         <SelectContent>
                                             {subOrganizations.map(org => (
-                                                <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>
+                                                <SelectItem key={org.id} value={org.id}>{org.label}</SelectItem>
                                             ))}
                                         </SelectContent>
                                     </Select>
@@ -265,7 +270,7 @@ export function DataEntryForm({ defaultYear, defaultSubOrgId, defaultEntryMode, 
 
                             <Field className="w-full max-w-[200px]">
                                 <FieldLabel htmlFor="year">Jahr</FieldLabel>
-                                <Select value={year.toString()} disabled={switching} onValueChange={value => { void changeSelection({ year: Number(value) }) }}>
+                                <Select value={year.toString()} disabled={switching || !selectedSubOrg} onValueChange={value => { void changeSelection({ year: Number(value) }) }}>
                                     <SelectTrigger id="year">
                                         <SelectValue />
                                     </SelectTrigger>
@@ -280,7 +285,7 @@ export function DataEntryForm({ defaultYear, defaultSubOrgId, defaultEntryMode, 
                             {entryMode === 'monthly' && (
                                 <Field className="w-full max-w-[200px]">
                                     <FieldLabel htmlFor="month">Monat</FieldLabel>
-                                    <Select value={month.toString()} disabled={switching} onValueChange={value => { void changeSelection({ month: Number(value) }) }}>
+                                    <Select value={month.toString()} disabled={switching || !selectedSubOrg} onValueChange={value => { void changeSelection({ month: Number(value) }) }}>
                                         <SelectTrigger id="month">
                                             <SelectValue />
                                         </SelectTrigger>
@@ -305,7 +310,7 @@ export function DataEntryForm({ defaultYear, defaultSubOrgId, defaultEntryMode, 
                 </CardContent>
             </Card>
 
-            {isLoadingData ? (
+            {!selectedSubOrg ? null : isLoadingData ? (
                 <div className="flex flex-col items-center justify-center p-8 gap-4">
                     <Loader2 className="h-8 w-8 animate-spin" />
                     <p className="text-sm text-muted-foreground">Lade Daten...</p>
@@ -330,6 +335,7 @@ export function DataEntryForm({ defaultYear, defaultSubOrgId, defaultEntryMode, 
                     </div>
                 </div>
             )}
+                    {viewOnly && <p role="status" className="rounded border p-3 text-sm">Nur Ansicht. Zum Erfassen ist eine Schreibberechtigung erforderlich.</p>}
                     {editing.current?.quarterly && <p className="rounded border p-3 text-sm">Dieses Betriebsjahr wird quartalsweise erfasst. Bitte die Quartalserfassung oben öffnen; Monats- und Jahreswerte können hier nicht zusätzlich gespeichert werden.</p>}
                     <fieldset disabled={readOnly} className="space-y-6">
                     {/* General Financials */}

@@ -2,6 +2,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { operatingReportingPreferences, subOrganizations, dataFreezes } from '@/lib/db/schema'
 import type { OperatingTransaction } from './write'
 import type { ReportingFrequency } from './preferences'
+import { canEnterData } from '@/lib/access/data-entry'
 
 export const preferenceWhere = (subOrganizationId: string, year: number) => and(
   eq(operatingReportingPreferences.subOrganizationId, subOrganizationId), eq(operatingReportingPreferences.reportingYear, year))
@@ -11,8 +12,7 @@ export async function lockReportingPreference(tx: OperatingTransaction, subOrgan
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${subOrganizationId}, 1936028723))`)
   const kitchen = await tx.query.subOrganizations.findFirst({ where: eq(subOrganizations.id, subOrganizationId) })
   if (!kitchen) throw new Error('Zugriff verweigert.')
-  const permission = await tx.execute(sql`SELECT app_private.can_write(${kitchen.organizationId}::uuid, ${kitchen.id}::uuid) AS allowed`)
-  if (!permission.rows[0]?.allowed) throw new Error('Keine Berechtigung zum Bearbeiten.')
+  if (!await canEnterData(tx, kitchen.organizationId, kitchen.id)) throw new Error('Keine Berechtigung zum Bearbeiten.')
   if (await tx.query.dataFreezes.findFirst({ where: eq(dataFreezes.year, year) })) throw new Error('Das Berichtsjahr ist gesperrt.')
   return kitchen
 }

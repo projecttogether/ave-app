@@ -14,7 +14,7 @@ import { eq, and, inArray, desc, asc, gte, lte, isNull } from 'drizzle-orm'
 import { INDICATOR_TARGETS_BY_SLUG } from '@/lib/indicators/targets'
 import { revalidatePath } from 'next/cache'
 import { OVERVIEW_KEY_BY_CONFIG_SLUG } from '@/lib/indicators/engine'
-import { isAdmin, isOrgManager, isOrgViewOnly, isSubOrganizationScoped, canViewAllOrgData, isViewOnly, isGlobalViewOnly } from '@/lib/roles'
+import { isAdmin, isOrgManager, isOrgViewOnly, isSubOrganizationScoped, canViewAllOrgData, isViewOnly } from '@/lib/roles'
 import { isYearFrozen } from './data-freeze'
 import { QUAL_SLUG_MAP } from '@/lib/qualitative/constants'
 import { logger } from '@/lib/logger'
@@ -446,14 +446,9 @@ async function assertSubOrganizationAccess(userId: string, subOrganizationId: st
         })
         if (!membership) throw new Error('Unberechtigt: User ist kein Mitglied')
     } else if (canViewAllOrgData(roles)) {
-        if (isWrite) {
-            if (!profile.organizationId || profile.organizationId !== subOrg.organizationId) {
-                throw new Error('Unberechtigt: Admin darf nur Daten der eigenen Organisation bearbeiten')
-            }
-        } else {
-            if (!isGlobalViewOnly(roles) && profile.organizationId && profile.organizationId !== subOrg.organizationId) {
-                throw new Error('Unberechtigt: Org-scoped Admin darf diese Sub-Organisation nicht lesen')
-            }
+        // Admins read every organization's data, including when they have a home organization.
+        if (isWrite && (!profile.organizationId || profile.organizationId !== subOrg.organizationId)) {
+            throw new Error('Unberechtigt: Admin darf nur Daten der eigenen Organisation bearbeiten')
         }
     } else if (isOrgManager(roles) || isOrgViewOnly(roles)) {
         if (!profile.organizationId || profile.organizationId !== subOrg.organizationId) {

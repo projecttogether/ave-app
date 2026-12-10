@@ -15,6 +15,7 @@ import { OperatingConflict, publishOperatingTransaction, operatingSourceRevision
 import { buildCalculationReport } from '@/lib/indicators/report'
 import { loadCalculationReport } from '@/lib/indicators/report-data'
 import { inputRevision } from '@/lib/indicators/revision'
+import { canEnterData } from '@/lib/access/data-entry'
 
 const selectionSchema = z.object({ subOrganizationId: z.uuid(), year: z.number().int().min(2000).max(2100), quarter: z.number().int().min(1).max(4), workflow: z.enum(['quarter', 'batch', 'year']) }).strict()
 type Selection = z.infer<typeof selectionSchema>
@@ -42,7 +43,7 @@ async function loadQuarterlyEntryInternal(input: Selection) {
       orderBy: desc(operatingDataRevisions.createdAt), limit: 50,
     })
     const frozen = Boolean(await tx.query.dataFreezes.findFirst({ where: eq(dataFreezes.year, selection.year) }))
-    const permission = await tx.execute(sql`SELECT app_private.can_write(${kitchen.organizationId}::uuid, ${kitchen.id}::uuid) AS allowed`)
+    const canWrite = await canEnterData(tx, kitchen.organizationId, kitchen.id)
     const preference = await checkPreferenceRevision(tx, kitchen.id, selection.year)
     const periods = selection.workflow === 'year' ? [inputPeriodSchema.parse({ kind: 'year', year: selection.year, index: 1 })] : selection.workflow === 'quarter'
       ? [inputPeriodSchema.parse({ kind: 'quarter', year: selection.year, index: selection.quarter })]
@@ -54,7 +55,7 @@ async function loadQuarterlyEntryInternal(input: Selection) {
     }) }
     // Published revisions are never overwritten by a stale stored draft silently.
     return { selection, revisions, frequency: preference?.frequency ?? null, preferenceRevision: preference?.revision ?? 0, mode: mode?.mode ?? 'legacy', modeRevision: mode?.revision ?? 0, draft: draft?.payload ?? initial,
-      draftRevision: draft?.revision ?? 0, saved: initial, frozen, canWrite: Boolean(permission.rows[0]?.allowed),
+      draftRevision: draft?.revision ?? 0, saved: initial, frozen, canWrite,
       baseline: { amount: kitchen.foodWasteBaseAmount, date: kitchen.foodWasteBaseDate?.toISOString().slice(0, 10) ?? null, expectedRevision: kitchen.baselineRevision },
       existingPeriods: rows.filter(row => INPUT_FIELDS.some(field => row[field] !== null)).map(row => ({ period: recordPeriod(row), revision: row.revision })),
       sourceRevision: operatingSourceRevision(rows, { amount: kitchen.foodWasteBaseAmount, date: kitchen.foodWasteBaseDate, revision: kitchen.baselineRevision }, mode) }
@@ -76,8 +77,7 @@ async function saveQuarterlyDraftInternal(input: Selection, payload: EntryDraft,
   return db.transaction(async tx => {
     const kitchen = await tx.query.subOrganizations.findFirst({ where: eq(subOrganizations.id, selection.subOrganizationId) })
     if (!kitchen) throw new Error('Zugriff verweigert.')
-    const permission = await tx.execute(sql`SELECT app_private.can_write(${kitchen.organizationId}::uuid, ${kitchen.id}::uuid) AS allowed`)
-    if (!permission.rows[0]?.allowed) throw new Error('Keine Berechtigung zum Bearbeiten.')
+    if (!await canEnterData(tx, kitchen.organizationId, kitchen.id)) throw new Error('Keine Berechtigung zum Bearbeiten.')
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${authorId}:${kitchen.id}:${selection.year}:${selection.workflow}:${selection.quarter}`}, 1936028725))`)
     await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(1936028722, ${selection.year})`)
     if (await tx.query.dataFreezes.findFirst({ where: eq(dataFreezes.year, selection.year) })) throw new Error('Das Berichtsjahr ist gesperrt.')
