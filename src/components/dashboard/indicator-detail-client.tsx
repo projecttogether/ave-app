@@ -5,7 +5,6 @@ import { describeFoodWaste } from '@/lib/indicators/food-waste'
 import { useState, useEffect, useTransition } from 'react'
 import { IndicatorDetailData, TrendDataPoint, getIndicatorTrendData } from '@/app/actions/indicators'
 import { useSearchParams } from 'next/navigation'
-import { CalculationBreakdown } from './calculation-breakdown'
 import { TrendLineChart } from './trend-line-chart'
 import { KPICard } from '@/components/dashboard/kpi-card'
 import { ScoringPieChart } from './scoring-pie-chart'
@@ -88,8 +87,6 @@ export function IndicatorDetailClient({ data }: IndicatorDetailClientProps) {
                     <ScoringPieChart score={data.qualitativeScore} target={qualitativeOnly ? data.summary.target : 100} />
                 )}
             </div>
-
-            <CalculationBreakdown organizationId={currentOrganizationId} key={`${data.reportingYear}:${data.requestedGranularity}:${currentSubOrgId}`} slug={data.slug} year={data.reportingYear} granularity={data.requestedGranularity} subOrgId={currentSubOrgId === 'all' ? undefined : currentSubOrgId} />
 
             {/* Multi-Period Trend Line Chart */}
             <div className="space-y-3">

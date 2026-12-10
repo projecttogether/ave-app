@@ -21,7 +21,7 @@ const tx = { query: {} }
 beforeEach(() => {
     vi.resetAllMocks()
     mocks.auth.mockResolvedValue({ user: { id: 'user-a' } })
-    mocks.user.mockResolvedValue({ id: 'user-a', organizationId: org, userRoles: [{ roleId: 'org_manager' }] })
+    mocks.user.mockResolvedValue({ id: 'user-a', organizationId: org, userRoles: [{ roleId: 'admin' }] })
     mocks.directory.mockResolvedValue([{ id: sub, organizationId: org, name: 'Kitchen A' }])
     mocks.org.mockResolvedValue({ name: 'Organization A' })
     mocks.orgs.mockResolvedValue([{ id: org, name: 'Organization A' }])
@@ -33,36 +33,23 @@ beforeEach(() => {
     mocks.snapshots.mockResolvedValue([])
 })
 
-describe('calculation report authorization and revisions', () => {
+describe('calculation report authorization (administrators only) and revisions', () => {
     it('reads all inputs in one repeatable-read transaction with the authorized scope', async () => {
         const result = await getCalculationReport(2026, null, sub)
         expect(result.report).toBe(report)
         expect(result.canArchive).toBe(true)
         expect(mocks.transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'repeatable read', accessMode: 'read only' })
-        expect(mocks.load).toHaveBeenCalledWith(tx, { organizationId: org, subOrganizationId: sub }, 2026, null)
+        expect(mocks.load).toHaveBeenCalledWith(tx, { organizationId: null, subOrganizationId: sub }, 2026, null)
     })
-    it('rejects foreign kitchens before reading report inputs or archive lists', async () => {
-        mocks.kitchen.mockResolvedValue({ id: other, organizationId: other })
-        await expect(getCalculationReport(2026, null, other)).rejects.toThrow(/Unberechtigt|Zugriff verweigert/)
-        await expect(listCalculationReports(other, 2026)).rejects.toThrow(/Unberechtigt|Zugriff verweigert/)
-        expect(mocks.load).not.toHaveBeenCalled(); expect(mocks.snapshots).not.toHaveBeenCalled()
-    })
-    it('limits basic users to current kitchen memberships', async () => {
-        mocks.user.mockResolvedValue({ id: 'user-a', organizationId: org, userRoles: [{ roleId: 'basic_user' }] })
-        await expect(getCalculationReport(2026, null, other)).rejects.toThrow(/Unberechtigt|Zugriff verweigert/)
-        await getCalculationReport(2026, null)
-        expect(mocks.load).toHaveBeenCalledWith(tx, { organizationId: org, subOrganizationId: undefined, accessibleSubOrgIds: [sub] }, 2026, null)
-    })
-    it('does not load archived contents before checking membership and organization', async () => {
-        mocks.snapshot.mockResolvedValue({ subOrganizationId: other, organizationId: other })
-        mocks.kitchen.mockResolvedValue({ id: other, organizationId: other })
-        await expect(getArchivedCalculationReport(other)).rejects.toThrow(/Unberechtigt|Zugriff verweigert/)
-        expect(mocks.snapshot).toHaveBeenCalledTimes(1)
-        expect(mocks.snapshot.mock.calls[0][0].columns).toEqual({ subOrganizationId: true, organizationId: true })
-    })
-    it('prevents viewing old organization archives after a kitchen changes owner', async () => {
-        mocks.snapshot.mockResolvedValue({ subOrganizationId: sub, organizationId: other })
-        await expect(getArchivedCalculationReport(other)).rejects.toThrow(/Unberechtigt|Zugriff verweigert/)
+    it.each(['org_manager', 'org_view_only', 'global_view_only', 'basic_user'])('rejects %s before reading report inputs or archives', async role => {
+        mocks.user.mockResolvedValue({ id: 'user-a', organizationId: org, userRoles: [{ roleId: role }] })
+        mocks.snapshot.mockResolvedValue({ subOrganizationId: sub, organizationId: org })
+        await expect(getCalculationReport(2026, null, sub)).rejects.toThrow('Unberechtigt')
+        await expect(getCalculationReport(2026, null)).rejects.toThrow('Unberechtigt')
+        await expect(listCalculationReports(sub, 2026)).rejects.toThrow('Unberechtigt')
+        await expect(getArchivedCalculationReport(sub)).rejects.toThrow('Unberechtigt')
+        await expect(saveCalculationReport(2026, null, sub, report.inputRevision, report.formulaVersion)).rejects.toThrow('Unberechtigt')
+        expect(mocks.load).not.toHaveBeenCalled(); expect(mocks.snapshots).not.toHaveBeenCalled(); expect(mocks.archive).not.toHaveBeenCalled()
         expect(mocks.snapshot).toHaveBeenCalledTimes(1)
     })
     it('returns archived contents without recalculating them', async () => {
@@ -84,10 +71,11 @@ describe('calculation report authorization and revisions', () => {
         await expect(saveCalculationReport(2026, null, sub, report.inputRevision, report.formulaVersion)).rejects.toThrow('beim Sperren archivierte Bericht')
         expect(mocks.archive).not.toHaveBeenCalled()
     })
-    it('lets view-only users read but rejects archive writes', async () => {
-        mocks.user.mockResolvedValue({ id: 'user-a', organizationId: org, userRoles: [{ roleId: 'org_view_only' }] })
-        expect((await getCalculationReport(2026, null, sub)).canArchive).toBe(false)
-        await expect(saveCalculationReport(2026, null, sub, report.inputRevision, report.formulaVersion)).rejects.toThrow('Archivieren')
+    it('archives only kitchens of the administrator\'s own organization', async () => {
+        mocks.directory.mockResolvedValue([{ id: sub, organizationId: org, name: 'Kitchen A' }, { id: other, organizationId: other, name: 'Kitchen B' }])
+        mocks.kitchen.mockResolvedValue({ id: other, organizationId: other })
+        expect((await getCalculationReport(2026, null, other)).canArchive).toBe(false)
+        await expect(saveCalculationReport(2026, null, other, report.inputRevision, report.formulaVersion)).rejects.toThrow('eigenen Organisation')
         expect(mocks.archive).not.toHaveBeenCalled()
     })
     it('rejects unauthenticated access and invalid periods', async () => {

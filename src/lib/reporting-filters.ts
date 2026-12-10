@@ -74,7 +74,7 @@ export function reportingQueryMatches(params: URLSearchParams, filters: Reportin
 }
 
 export function reportingPage(pathname: string) {
-  if (['/dashboard', '/indikatoren', '/vergleich'].includes(pathname) || /^\/detail\/[^/]+$/.test(pathname)) return 'analysis'
+  if (['/dashboard', '/indikatoren', '/vergleich', '/admin/calculations'].includes(pathname) || /^\/detail\/[^/]+$/.test(pathname)) return 'analysis'
   if (['/datasets', '/admin/datasets'].includes(pathname)) return 'datasets'
   if (pathname === '/tasks') return 'tasks'
   if (pathname === '/operating-periods' || pathname.startsWith('/form/') || /^\/detail\/[^/]+\/(operating|scoring|reflection)$/.test(pathname)) return 'form'

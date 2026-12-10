@@ -272,6 +272,10 @@ describe.skipIf(!enabled)('PostgreSQL tenant isolation', () => {
     const scores = await db.execute(sql`select * from get_live_qualitative_scores(NULL, NULL, 2026)`)
     expect(scores.rows.map(r => r.sub_organization_id)).toEqual([subs[0]])
     await expect(authPool.query('select * from get_indicator_measurements(NULL, NULL, 2026, NULL)')).rejects.toThrow()
+    // The calculation breakdown is an admin tool: organization users get their results elsewhere.
+    await expect(getCalculationReport(2026, 'yearly', subs[0])).rejects.toThrow('Unberechtigt')
+    await expect(listCalculationReports(subs[0], 2026)).rejects.toThrow('Unberechtigt')
+    login('admin')
     const { report } = await getCalculationReport(2026, 'yearly', subs[0])
     const id = await saveCalculationReport(2026, 'yearly', subs[0], report.inputRevision, report.formulaVersion)
     expect((await getArchivedCalculationReport(id)).inputRevision).toBe(report.inputRevision)
@@ -282,8 +286,9 @@ describe.skipIf(!enabled)('PostgreSQL tenant isolation', () => {
     await expect(db.execute(sql`insert into indicator_report_snapshots
       (organization_id, sub_organization_id, reporting_year, granularity, formula_version, input_revision, payload, created_by)
       values (${orgs[0]}, ${subs[0]}, 2026, 'yearly', 'forged', 'forged', '{}', 'basic-b')`)).rejects.toThrow()
-    login('viewer-a')
-    await expect(saveCalculationReport(2026, 'yearly', subs[0], report.inputRevision, report.formulaVersion)).rejects.toThrow('Archivieren')
+    login('manager-a')
+    await expect(getArchivedCalculationReport(id)).rejects.toThrow('Unberechtigt')
+    await expect(saveCalculationReport(2026, 'yearly', subs[0], report.inputRevision, report.formulaVersion)).rejects.toThrow('Unberechtigt')
   })
 
   it('blocks foreign writes, mismatched parent IDs, and read-only writes', async () => {
@@ -750,10 +755,12 @@ describe.skipIf(!enabled)('PostgreSQL tenant isolation', () => {
       .toMatchObject({ matchedAmount: 210, matchedBaseline: 250, reduction: -16 })
     expect((await getIndicatorDetails('organic_percentage', subs[0], year, 'auto'))?.summary.currentValue).toBe(25)
     expect((await getIndicatorDetails('food_waste', subs[0], year, 'auto'))?.summary.currentValue).toBe(-16)
+    login('admin')
     const { report } = await getCalculationReport(year, 'auto', subs[0])
     expect(report.inputs.rows).toHaveLength(1)
     expect(report.inputs.history).toHaveLength(1)
     expect(report.inputs.rows[0].periodKind).toBe('quarter')
+    login('manager-a')
     const nextPreview = unwrapOperatingResult(await previewPeriodConversion({ ...legacy, requestId: randomUUID() }, 'legacy'))
     expect(nextPreview.before.inputs.rows).toHaveLength(1)
     expect(nextPreview.before.inputs.rows[0].periodKind).toBe('quarter')

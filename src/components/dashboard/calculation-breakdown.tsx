@@ -69,7 +69,7 @@ export function CalculationBreakdown({ slug, year, granularity, subOrgId, organi
         {!report && !error && <p role="status">Berechnung wird geladen…</p>}
         {report && indicator && <>
             <p className="text-sm">{archiveId ? 'Archivierter Bericht' : 'Aktueller Datenstand'} vom {new Date(report.createdAt).toLocaleString('de-DE')}. Ergebnis: <strong>{indicator.value === null ? 'Nicht berechenbar' : `${formatNumber(indicator.value, 2)} ${indicator.unit}`}</strong></p>
-            {archiveId && <p className="text-sm text-muted-foreground">Dieser Bericht behält die damaligen Eingaben und Regeln. Die übrigen Diagramme auf dieser Seite zeigen den aktuellen Datenstand.</p>}
+            {archiveId && <p className="text-sm text-muted-foreground">Dieser Bericht behält die damaligen Eingaben und Regeln. Die Indikatorseiten zeigen den aktuellen Datenstand.</p>}
             {frozenAt && <p className="text-sm text-muted-foreground">Das Berichtsjahr ist seit {new Date(frozenAt).toLocaleString('de-DE')} gesperrt. Maßgeblich ist der beim Sperren archivierte Bericht. Der aktuelle Datenstand verwendet den aktuellen Basiswert und kann davon abweichen.</p>}
             {indicator.coverage.length > 0 && <ul className="text-sm space-y-1">{indicator.coverage.map((c, i) => <li key={i}>{c.kitchen}: {c.annual ? 'Jahreswert vorhanden' : `${c.reportedMonths} von ${c.expectedMonths} Monaten erfasst`}</li>)}</ul>}
             {indicator.warnings.length > 0 && <ul className="text-sm text-amber-800 dark:text-amber-300 space-y-1">{indicator.warnings.map(w => <li key={w}>{w}</li>)}</ul>}

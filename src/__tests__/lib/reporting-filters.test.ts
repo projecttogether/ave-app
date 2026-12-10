@@ -29,6 +29,7 @@ describe('shared reporting navigation', () => {
       expect(reportingHref(href, selection)).toBe(href)
     }
     expect(reportingPage('/detail/food_waste/operating')).toBe('form')
+    expect(reportingPage('/admin/calculations')).toBe('analysis')
     expect(isReportingView('/detail/food_waste')).toBe(true)
     expect(isReportingView('/detail/food_waste/reflection')).toBe(false)
   })
