@@ -90,7 +90,7 @@ export function DatasetsPageClient({ filterOptions, title, subtitle, editableHea
         <div className="flex flex-wrap items-center justify-between gap-3">
           <AllReportingYears />
           {!admin && <span className="flex flex-wrap gap-2">
-            {type === 'operating' && <DatasetExportButton type="operating-import" filters={exportFilters} />}
+            {/* "CSV für Wiederimport" returns together with the CSV import, which is not enabled yet. */}
             <DatasetExportButton type={type} filters={exportFilters} />
           </span>}
         </div>

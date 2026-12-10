@@ -13,10 +13,11 @@ import { type Publication } from '@/lib/operating-data/publication'
 import { periodColumns } from '@/lib/operating-data/periods'
 import { loadCalculationReport, archiveCalculationReport } from '@/lib/indicators/report-data'
 
-const mocks = vi.hoisted(() => ({ actor: 'quarter-manager', transaction: vi.fn() }))
+const mocks = vi.hoisted(() => ({ actor: 'quarter-manager', transaction: vi.fn(), audit: vi.fn() }))
 vi.mock('@/auth', () => ({ auth: async () => ({ user: { id: mocks.actor, email: mocks.actor + '@example.org' } }) }))
 vi.mock('@/lib/db', () => ({ db: { transaction: (...args: unknown[]) => mocks.transaction(...args) } }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('@/lib/audit', () => ({ auditLog: mocks.audit }))
 import { previewIndicatorCsv, importIndicatorCsv } from '@/app/actions/csv-import'
 import { loadQuarterlyEntry, saveQuarterlyDraft, previewPeriodConversion, publishQuarterlyEntry } from '@/app/actions/quarterly-entry'
 
@@ -59,9 +60,9 @@ describe.skipIf(!container && !socket)('quarterly publication with real PostgreS
     org = (await database.insert(schema.organizations).values({ name: 'Quarter organization' }).returning())[0].id
     otherOrg = (await database.insert(schema.organizations).values({ name: 'Other organization' }).returning())[0].id
     otherKitchen = (await database.insert(schema.subOrganizations).values({ organizationId: otherOrg, name: 'Other kitchen' }).returning())[0].id
-    await database.insert(schema.roles).values([{ id: 'org_manager' }, { id: 'basic_user' }, { id: 'org_view_only' }]).onConflictDoNothing()
-    await database.insert(schema.users).values([{ id: manager, email: 'manager@example.org', organizationId: org }, { id: 'quarter-basic', email: 'basic@example.org', organizationId: org }, { id: 'quarter-viewer', email: 'viewer@example.org', organizationId: org }, { id: 'quarter-other', email: 'other@example.org', organizationId: otherOrg }])
-    await database.insert(schema.userRoles).values([{ userId: manager, roleId: 'org_manager' }, { userId: 'quarter-basic', roleId: 'basic_user' }, { userId: 'quarter-viewer', roleId: 'org_view_only' }, { userId: 'quarter-other', roleId: 'org_manager' }])
+    await database.insert(schema.roles).values([{ id: 'org_manager' }, { id: 'basic_user' }, { id: 'org_view_only' }, { id: 'admin' }]).onConflictDoNothing()
+    await database.insert(schema.users).values([{ id: manager, email: 'manager@example.org', organizationId: org }, { id: 'quarter-basic', email: 'basic@example.org', organizationId: org }, { id: 'quarter-viewer', email: 'viewer@example.org', organizationId: org }, { id: 'quarter-other', email: 'other@example.org', organizationId: otherOrg }, { id: 'quarter-admin', email: 'admin@example.org', organizationId: org }])
+    await database.insert(schema.userRoles).values([{ userId: manager, roleId: 'org_manager' }, { userId: 'quarter-basic', roleId: 'basic_user' }, { userId: 'quarter-viewer', roleId: 'org_view_only' }, { userId: 'quarter-other', roleId: 'org_manager' }, { userId: 'quarter-admin', roleId: 'admin' }])
     process.env.AUTH_SECRET = 'isolated-test-secret-with-at-least-32-characters'
   }, 30000)
   beforeEach(async () => {
@@ -313,6 +314,41 @@ describe.skipIf(!container && !socket)('quarterly publication with real PostgreS
     commit.set('previewToken', editPreview.token)
     expect(await importIndicatorCsv(commit)).toMatchObject({ success: true })
     expect((await active()).find(r => r.periodIndex === 1)?.totalFoodSpend).toBe('1000')
+  })
+  it('previews and writes only changed CSV values and skips unchanged periods', async () => {
+    await publish(request())
+    const csv = (body: string) => { const form = new FormData(); form.set('file', new File([`format_version,sub_organization_id,reporting_year,period_kind,period_index,coverage_confirmed,total_food_spend,organic_spend\n${body}`], 'edit.csv')); return form }
+    const preview = unwrapOperatingResult(await previewIndicatorCsv(csv(`2,${kitchen},2025,quarter,1,true,1000.00,300\n2,${kitchen},2025,quarter,2,true,2000,500`)))
+    expect(preview).toMatchObject({ total: 2, unchanged: 0 })
+    expect(preview.rows[0]).toMatchObject({ before: { organicSpend: '250' }, changes: { organicSpend: '300' } })
+    expect(Object.keys(preview.rows[0].changes)).toEqual(['organicSpend'])
+    const commit = new FormData(); commit.set('previewToken', preview.token)
+    expect(await importIndicatorCsv(commit)).toMatchObject({ success: true, imported: 2 })
+    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'data.csv_import', organizationId: org, details: expect.objectContaining({ periods: 2 }) }))
+    const q1 = (await active()).find(r => r.periodIndex === 1)!
+    expect(q1).toMatchObject({ totalFoodSpend: '1000', organicSpend: '300', revision: 2 })
+    const partly = unwrapOperatingResult(await previewIndicatorCsv(csv(`2,${kitchen},2025,quarter,1,true,1000,300\n2,${kitchen},2025,quarter,2,true,2000,600`)))
+    expect(partly).toMatchObject({ total: 1, unchanged: 1, rows: [{ changes: { organicSpend: '600' } }] })
+    expect(await previewIndicatorCsv(csv(`2,${kitchen},2025,quarter,1,true,1000,300`))).toMatchObject({ error: expect.stringContaining('keine Änderungen') })
+  })
+  it('reports every rejected CSV line with its line number', async () => {
+    const form = new FormData()
+    form.set('file', new File([`format_version,sub_organization_id,reporting_year,period_kind,period_index,coverage_confirmed,total_food_spend\n2,${otherKitchen},2025,quarter,1,true,1000\n2,${kitchen},2025,quarter,1,true,1000\n2,${kitchen},2025,quarter,2,true,500`], 'errors.csv'))
+    const result = await previewIndicatorCsv(form)
+    expect(result.error).toContain('Zeile 2: Betrieb nicht eindeutig')
+    await database.insert(schema.dataFreezes).values({ year: 2024 })
+    try {
+      form.set('file', new File([`format_version,sub_organization_id,reporting_year,period_kind,period_index,coverage_confirmed,total_food_spend\n2,${kitchen},2024,quarter,1,true,1000\n2,${otherKitchen},2025,quarter,1,true,1000`], 'errors.csv'))
+      const both = await previewIndicatorCsv(form)
+      expect(both.error).toContain('Zeile 2: Das Berichtsjahr 2024 ist gesperrt.')
+      expect(both.error).toContain('Zeile 3: Betrieb nicht eindeutig')
+    } finally { await pool.query('DELETE FROM data_freezes WHERE year=2024') }
+  })
+  it('resolves kitchen names only inside the importer\'s organization', async () => {
+    mocks.actor = 'quarter-admin'
+    const form = new FormData()
+    form.set('file', new File([`sub_organization_name,reporting_year,reporting_month,total_food_spend\nOther kitchen,2025,1,1000`], 'names.csv'))
+    expect(await previewIndicatorCsv(form)).toMatchObject({ error: expect.stringContaining('Zeile 2: Betrieb nicht eindeutig') })
   })
   it('lets an assigned kitchen member publish a baseline atomically without broader kitchen access', async () => {
     await database.insert(schema.subOrganizationMembers).values({ userId: 'quarter-basic', subOrganizationId: kitchen })

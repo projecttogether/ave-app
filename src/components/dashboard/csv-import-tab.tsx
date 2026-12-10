@@ -4,6 +4,7 @@ import { unwrapOperatingResult } from '@/lib/operating-data/result'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { previewIndicatorCsv, importIndicatorCsv, type CsvPreview, type CsvImportResult } from '@/app/actions/csv-import'
+import { INPUT_LABELS, type InputField } from '@/lib/indicators/validation'
 
 export function CsvImportTab() {
   const [preview, setPreview] = useState<CsvPreview | null>(null)
@@ -49,8 +50,8 @@ export function CsvImportTab() {
     {busy && <p role="status">Daten werden geprüft oder gespeichert …</p>}
     {error && <p role="alert" className="text-destructive">{error}</p>}
     {preview && <div className="space-y-4">
-      <p>{preview.total} Perioden geprüft. Alle Änderungen werden gemeinsam gespeichert. Änderungen anderer Personen seit dieser Vorschau brechen den gesamten Import ab.</p>
-      <div className="max-h-96 overflow-auto border rounded"><table className="w-full text-sm"><thead><tr><th className="p-2 text-left">Betrieb / Zeitraum</th><th className="p-2 text-left">Änderungen (bisher → neu)</th></tr></thead><tbody>{preview.rows.map((row, i) => <tr key={i} className="border-t"><td className="p-2">{row.kitchen}<br />{row.period}</td><td className="p-2">{Object.entries(row.changes).map(([field, value]) => <div key={field}>{field}: {String(row.before[field] ?? 'Unbekannt')} → {String(value ?? 'Löschen')}</div>)}</td></tr>)}</tbody></table></div>
+      <p>{preview.total} Perioden mit Änderungen.{preview.unchanged > 0 && ` ${preview.unchanged} Perioden ohne Änderung werden übersprungen.`} Alle Änderungen werden gemeinsam gespeichert. Änderungen anderer Personen seit dieser Vorschau brechen den gesamten Import ab.</p>
+      <div className="max-h-96 overflow-auto border rounded"><table className="w-full text-sm"><thead><tr><th className="p-2 text-left">Betrieb / Zeitraum</th><th className="p-2 text-left">Änderungen (bisher → neu)</th></tr></thead><tbody>{preview.rows.map((row, i) => <tr key={i} className="border-t"><td className="p-2">{row.kitchen}<br />{row.period}</td><td className="p-2">{Object.entries(row.changes).map(([field, value]) => <div key={field}>{INPUT_LABELS[field as InputField] ?? field}: {String(row.before[field] ?? 'Unbekannt')} → {String(value ?? 'Löschen')}</div>)}</td></tr>)}</tbody></table></div>
       <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e => setConfirmed(e.target.checked)} />Ich habe Betriebe, Zeiträume, Werte und ausdrückliche Löschungen geprüft. Quartalsbeträge umfassen genau das angegebene Quartal.</label>
       <Button onClick={() => { void commit() }} disabled={busy || !confirmed}>Geprüfte Änderungen importieren</Button>
     </div>}

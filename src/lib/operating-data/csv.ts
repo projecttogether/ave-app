@@ -50,7 +50,7 @@ export function parseOperatingCsv(input: string, now = new Date()): CsvRow[] {
         const value = row[csvField(field)]
         if (value === undefined || value === '') continue
         if (value === '__CLEAR__') { values[field] = null; continue }
-        const issue = validateAmount(value, field, field)
+        const issue = validateAmount(value, field, csvField(field))
         if (issue) fail(line, csvField(field), issue.message)
         else values[field] = normalizeIndicatorInput({ [field]: value })[field]
       }
