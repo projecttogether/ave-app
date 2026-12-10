@@ -45,11 +45,13 @@ Drafts are scoped by author, kitchen, year, workflow and quarter. Draft saves ha
 
 ## CSV
 
-Download the v2 template from `/api/indicator-template`; use **CSV für Wiederimport** in the dataset list for an editable export with stable kitchen IDs and revisions. The readable export remains separate. V1 monthly/yearly templates still parse; name-only resolution must identify exactly one accessible kitchen. V2 requires the kitchen ID.
+The CSV import is not enabled in the interface yet. The import tab and the **CSV für Wiederimport** button in the dataset list stay hidden until it is.
+
+Download the v2 template from `/api/indicator-template`; **CSV für Wiederimport** gives an editable export with stable kitchen IDs and revisions. The readable export remains separate. V1 monthly/yearly templates still parse; name-only resolution must identify exactly one kitchen of the importer's own organization. V2 requires the kitchen ID.
 
 V2 adds `format_version=2`, `period_kind`, `period_index`, `revision`, and `coverage_confirmed`. Native quarters require `coverage_confirmed=true`. Unknown/system columns, unsupported formats, malformed CSV, duplicate periods, future periods and invalid numbers are rejected. Values with a decimal comma are invalid in CSV; use a decimal point without grouping.
 
-Blank or omitted numeric cells preserve existing values. `__CLEAR__` explicitly clears a field. 0 stays zero. Certified/total relationships are checked against the merged stored row, including partial updates. The server preview shows every changed cell’s old and new value. Its actor-bound signature expires after 30 minutes. The whole file commits atomically using the exact preview and its expected revisions; scope, freezing and versions are rechecked during publication. Limits are 750 KB and 1,000 nonempty records. CSV cannot perform an implicit reporting-mode conversion.
+Blank or omitted numeric cells preserve existing values. `__CLEAR__` explicitly clears a field. 0 stays zero. Certified/total relationships are checked against the merged stored row, including partial updates. Values equal to the stored amount are not changes: the preview and the import skip them, and periods without changes are only counted. A reimported export therefore writes only the edited cells, including for frozen years whose rows are unchanged. The server preview shows every changed cell’s old and new value and lists every rejected line with its line number. A successful import writes one `data.csv_import` audit record per organization. The preview’s actor-bound signature expires after 30 minutes. The whole file commits atomically using the exact preview and its expected revisions; scope, freezing and versions are rechecked during publication. Limits are 750 KB and 1,000 nonempty records. CSV cannot perform an implicit reporting-mode conversion.
 
 ## Migration and release
 

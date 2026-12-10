@@ -253,12 +253,14 @@ Next.js Server Actions include built-in CSRF protection. All state-changing oper
 
 | Control | Value |
 |---------|-------|
-| Maximum file size | 5 MB |
-| Allowed MIME types | `text/csv`, `application/vnd.ms-excel`, `text/plain`, empty |
-| Maximum row count | 10,000 |
+| Maximum file size | 750 KB |
+| Allowed files | `.csv` file name |
+| Maximum row count | 1,000 nonempty records |
 | BOM stripping | Automatic |
-| Delimiter detection | Auto-detect comma vs semicolon |
-| Row validation | Year range (2000-2100), month (0-12), numeric columns validated |
+| Delimiter detection | Auto-detect comma vs semicolon, or a `sep=` line |
+| Row validation | Year, period kind and index, no future periods, numeric columns with a decimal point |
+| Kitchen resolution | Kitchen ID, or a name inside the importer's own organization; write permission per kitchen |
+| Commit | Signed, actor-bound preview (30 minutes); whole file in one transaction |
 
 **File:** `src/app/actions/csv-import.ts`
 
