@@ -45,11 +45,13 @@ export function ReflectionDatasetsTab({ admin = false }: { admin?: boolean }) {
 
   return (
     <>
-      <p className="text-sm text-muted-foreground">
-        Reflexionsfragen werden für die gesamte Organisation und unabhängig vom Berichtsjahr erfasst.
-      </p>
-
-      {!admin && <DatasetExportButton type="reflection" filters={{ organizationId: organizationFilter === 'all' ? undefined : organizationFilter }} />}
+      {/* Same toolbar as the other tabs. Reflection answers have no reporting year, so a note replaces the year option. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          Reflexionsfragen gelten für die gesamte Organisation und haben kein Berichtsjahr.
+        </p>
+        {!admin && <DatasetExportButton type="reflection" filters={{ organizationId: organizationFilter === 'all' ? undefined : organizationFilter }} />}
+      </div>
 
       <Card>
         <CardContent className="p-0">
@@ -92,7 +94,7 @@ export function ReflectionDatasetsTab({ admin = false }: { admin?: boolean }) {
                   <TableCell>
                     {dataset.lastUpdated
                       ? new Date(dataset.lastUpdated).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
-                      : '-'}
+                      : '–'}
                   </TableCell>
                 </TableRow>
               ))}

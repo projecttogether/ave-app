@@ -182,6 +182,11 @@ it('opens the exact month supplied by a task link', async () => {
   await act(async () => root.render(<DataEntryForm defaultYear={2025} defaultSubOrgId="kitchen" defaultEntryMode="monthly" defaultMonth={2} />))
   expect(actions.load.mock.calls.at(-1)![0]).toMatchObject({ subOrganizationId: 'kitchen', year: 2025, month: 2 })
 })
+it('offers only the three reporting rhythms, without a separate three-month entry', async () => {
+  await act(async () => root.render(<DataEntryForm defaultYear={2025} defaultSubOrgId="kitchen" defaultEntryMode="monthly" defaultMonth={2} />))
+  expect(container.textContent).not.toContain('Drei Monate')
+  expect(container.querySelector('a[href*="workflow=batch"]')).toBeNull()
+})
 it('opens an annual task without briefly selecting a monthly record', async () => {
   frequency.current = 'yearly'
   await act(async () => root.render(<DataEntryForm defaultYear={2025} defaultSubOrgId="kitchen" defaultEntryMode="yearly" />))

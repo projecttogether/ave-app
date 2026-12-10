@@ -82,12 +82,21 @@ it('retries publication with the same request token after a lost response', asyn
   expect(actions.publish.mock.calls[0][0].entries[0]).toMatchObject({ period: { kind: 'quarter', year: 2025, index: 1 }, coverageConfirmed: true, values: { totalFoodSpend: '1000' } })
 })
 it('keeps three batch months distinct and does not publish automatically', async () => {
-  await mount(); await select(3, 'batch')
+  window.history.replaceState({}, '', '/operating-periods?year=2025&quarter=1&workflow=batch')
+  await mount()
+  expect(container.querySelector('h1')!.textContent).toBe('Monatsdaten für eine Korrektur erfassen')
   expect(container.querySelectorAll('fieldset')).toHaveLength(3)
   await enter('100'); await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
   const payload = actions.save.mock.calls.at(-1)![1]
   expect(payload.entries.map((e: { period: Parameters<typeof periodColumns>[0] }) => periodColumns(e.period).reportingMonth)).toEqual([1, 2, 3])
   expect(actions.publish).not.toHaveBeenCalled()
+})
+it('chooses the entry type only through the reporting rhythm', async () => {
+  await mount()
+  expect(container.textContent).not.toContain('Vorliegende Zahlen')
+  expect([...container.querySelectorAll('option')].map(option => option.value)).not.toContain('batch')
+  await click('Monatlich')
+  expect(actions.load.mock.calls.map(([selection]) => selection.workflow)).not.toContain('batch')
 })
 it('prevents entry for a frozen year and leaves stored drafts readable', async () => {
   const original = actions.load.getMockImplementation()!

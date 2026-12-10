@@ -237,7 +237,6 @@ export function DataEntryForm({ defaultYear, defaultSubOrgId, defaultEntryMode, 
                         router.replace(operatingEntryHref(selectedSubOrg, frequency === 'yearly' ? { kind: 'year', year, index: 1 } : { kind: 'month', year, index: month }))
                     }
                 }} />
-            {entryMode === 'monthly' && <Link className="inline-block text-sm underline" href={operatingEntryHref(selectedSubOrg, { kind: 'month', year, index: month }, 'batch')}>Drei Monate gemeinsam eingeben</Link>}
             {editing.current?.quarterly && <Link className="inline-block text-sm underline" href={operatingEntryHref(selectedSubOrg, { kind: 'quarter', year, index: year === reportingToday().year ? Math.ceil(reportingToday().month / 3) : 1 })}>Quartalserfassung öffnen</Link>}
             <OperatingSaveFailures failures={editing.failures} subOrganizations={subOrganizations} retry={editing.retry} />
             <Card>
