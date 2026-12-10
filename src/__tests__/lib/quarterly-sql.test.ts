@@ -325,6 +325,8 @@ describe.skipIf(!container && !socket)('quarterly publication with real PostgreS
     const commit = new FormData(); commit.set('previewToken', preview.token)
     expect(await importIndicatorCsv(commit)).toMatchObject({ success: true, imported: 2 })
     expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'data.csv_import', organizationId: org, details: expect.objectContaining({ periods: 2 }) }))
+    expect(await importIndicatorCsv(commit)).toMatchObject({ success: true, imported: 2 }) // Lost-response retry.
+    expect(mocks.audit.mock.calls.filter(([entry]) => entry.action === 'data.csv_import')).toHaveLength(1)
     const q1 = (await active()).find(r => r.periodIndex === 1)!
     expect(q1).toMatchObject({ totalFoodSpend: '1000', organicSpend: '300', revision: 2 })
     const partly = unwrapOperatingResult(await previewIndicatorCsv(csv(`2,${kitchen},2025,quarter,1,true,1000,300\n2,${kitchen},2025,quarter,2,true,2000,600`)))

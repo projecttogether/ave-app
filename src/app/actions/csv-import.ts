@@ -7,7 +7,7 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import { auth } from '@/auth'
 import { db } from '@/lib/db'
-import { indicatorData, subOrganizations, operatingReportingModes, dataFreezes, users } from '@/lib/db/schema'
+import { indicatorData, subOrganizations, operatingReportingModes, operatingMutationReceipts, dataFreezes, users } from '@/lib/db/schema'
 import { parseOperatingCsv, CsvError, type CsvIssue } from '@/lib/operating-data/csv'
 import { checkedOperatingPatch, validatePublication, type OperatingPatch, type Publication } from '@/lib/operating-data/publication'
 import { decimal } from '@/lib/indicators/decimal'
@@ -116,14 +116,17 @@ export async function importIndicatorCsv(formData: FormData): Promise<CsvImportR
     const preview: SignedPreview = JSON.parse(Buffer.from(encoded, 'base64url').toString())
     if (preview.actor !== session.user.id || preview.expires < Date.now()) throw new Error('Die Importvorschau ist abgelaufen. Bitte erneut prüfen.')
     total = preview.total
+    let replay = false
     await db.transaction(async tx => {
       // Acquire all locks in a consistent order before writing any row.
       for (const year of [...new Set(preview.requests.map(r => r.year))].sort()) await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(1936028722, ${year})`)
       for (const id of [...new Set(preview.requests.map(r => r.subOrganizationId))].sort()) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${id}, 1936028723))`)
+      // All requests commit together: one receipt means this preview was already imported.
+      replay = !!await tx.query.operatingMutationReceipts.findFirst({ where: and(eq(operatingMutationReceipts.actorId, session.user!.id!), eq(operatingMutationReceipts.requestId, preview.requests[0].requestId)), columns: { requestId: true } })
       for (const request of preview.requests) await publishOperatingTransaction(tx, session.user!.id!, request)
     })
     for (const path of ['/dashboard', '/indikatoren', '/datasets', '/vergleich', '/tasks']) revalidatePath(path)
-    for (const organizationId of new Set(Object.values(preview.organizations))) {
+    if (!replay) for (const organizationId of new Set(Object.values(preview.organizations))) {
       const requests = preview.requests.filter(request => preview.organizations[request.subOrganizationId] === organizationId)
       await auditLog({ action: 'data.csv_import', userId: session.user.id, organizationId, resourceType: 'indicatorData',
         details: { periods: requests.reduce((sum, request) => sum + request.entries.length, 0), subOrganizations: new Set(requests.map(r => r.subOrganizationId)).size, years: [...new Set(requests.map(r => r.year))] } })
