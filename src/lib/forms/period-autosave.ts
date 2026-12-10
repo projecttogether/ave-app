@@ -8,7 +8,8 @@ export type ReportingPeriod = {
 }
 
 export type PeriodAdapter<T> = {
-  load: (period: ReportingPeriod) => Promise<{ data: T; frozen: boolean }>
+  /** `canWrite` defaults to true; false opens the period for viewing only. */
+  load: (period: ReportingPeriod) => Promise<{ data: T; frozen: boolean; canWrite?: boolean }>
   save: (period: ReportingPeriod, data: T) => Promise<void>
   onError: (error: unknown, phase: 'load' | 'save', period: ReportingPeriod) => void
 }
@@ -27,6 +28,7 @@ type Draft<T> = {
   ready: boolean
   saving: boolean
   frozen: boolean
+  canWrite: boolean
   lastSaved: Date | null
   error: unknown
   pending?: Promise<boolean>
@@ -42,6 +44,7 @@ export type PeriodSnapshot<T> = {
   loading: boolean
   saving: boolean
   frozen: boolean
+  canWrite: boolean
   readOnly: boolean
   hasUnsavedChanges: boolean
   lastSaved: Date | null
@@ -57,7 +60,7 @@ export function createPeriodAutosave<T>(adapter: PeriodAdapter<T>, delay = 2000)
   let generation = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   const empty: PeriodSnapshot<T> = {
-    key: null, data: null, loading: false, saving: false, frozen: false,
+    key: null, data: null, loading: false, saving: false, frozen: false, canWrite: true,
     readOnly: true, hasUnsavedChanges: false, lastSaved: null, error: null,
   }
   let snapshot = empty
@@ -65,8 +68,8 @@ export function createPeriodAutosave<T>(adapter: PeriodAdapter<T>, delay = 2000)
   function publish() {
     snapshot = active ? {
       key: reportingPeriodKey(active.period), data: active.data,
-      loading: active.loading, saving: active.saving, frozen: active.frozen,
-      readOnly: !active.ready || active.loading || active.data === null || active.frozen || isFutureReportingPeriod(active.period.year, active.period.month),
+      loading: active.loading, saving: active.saving, frozen: active.frozen, canWrite: active.canWrite,
+      readOnly: !active.ready || active.loading || active.data === null || active.frozen || !active.canWrite || isFutureReportingPeriod(active.period.year, active.period.month),
       hasUnsavedChanges: active.revision !== active.savedRevision,
       lastSaved: active.lastSaved, error: active.error,
     } : empty
@@ -81,7 +84,7 @@ export function createPeriodAutosave<T>(adapter: PeriodAdapter<T>, delay = 2000)
   function persist(draft: Draft<T>): Promise<boolean> {
     if (draft.pending) return draft.pending
     if (draft.revision === draft.savedRevision) return Promise.resolve(true)
-    if (!draft.ready || draft.loading || draft.data === null || draft.frozen || isFutureReportingPeriod(draft.period.year, draft.period.month)) return Promise.resolve(false)
+    if (!draft.ready || draft.loading || draft.data === null || draft.frozen || !draft.canWrite || isFutureReportingPeriod(draft.period.year, draft.period.month)) return Promise.resolve(false)
     draft.saving = true
     draft.error = null
     draft.pending = Promise.resolve().then(async () => {
@@ -143,7 +146,7 @@ export function createPeriodAutosave<T>(adapter: PeriodAdapter<T>, delay = 2000)
     if (!draft) {
       draft = { period: { ...period }, adapter: selectedAdapter, data: null, revision: 0, savedRevision: 0,
         writes: [],
-        loading: true, ready: false, saving: false, frozen: false, lastSaved: null, error: null }
+        loading: true, ready: false, saving: false, frozen: false, canWrite: true, lastSaved: null, error: null }
       drafts.set(key, draft)
     }
     active = draft
@@ -162,6 +165,7 @@ export function createPeriodAutosave<T>(adapter: PeriodAdapter<T>, delay = 2000)
       if (draft.revision === draft.savedRevision) draft.data = loaded.data
       draft.ready = true
       draft.frozen = loaded.frozen
+      draft.canWrite = loaded.canWrite ?? true
       draft.error = null
     } catch (error) {
       if (request !== generation) return

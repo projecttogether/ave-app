@@ -45,6 +45,7 @@ export function ReflectionEntryForm({ indicatorSlug }: ReflectionEntryFormProps 
 
     // Organization
     const [organization, setOrganization] = useState<{ id: string; name: string } | null>(null)
+    const [canWrite, setCanWrite] = useState(false)
 
     // Form state
     const [formData, setFormData] = useState<ReflectionFormData>(buildEmptyFormData)
@@ -75,9 +76,10 @@ export function ReflectionEntryForm({ indicatorSlug }: ReflectionEntryFormProps 
                 }
                 setOrganization(org)
 
-                const data = await getReflectionResponses(org.id)
+                const { data, canWrite } = await getReflectionResponses(org.id)
                 loadedRef.current = data
                 setFormData(data)
+                setCanWrite(canWrite)
             } catch (err) {
                 console.error('Failed to load reflection data', err)
                 // Blank fields would autosave over the stored answers.
@@ -91,7 +93,7 @@ export function ReflectionEntryForm({ indicatorSlug }: ReflectionEntryFormProps 
 
     // --- Debounced auto-save ---
     const doSave = useCallback(async (dataToSave: ReflectionFormData) => {
-        if (!organization) return
+        if (!organization || !canWrite) return
         setSaving(true)
         try {
             const result = await saveAllReflectionResponses(organization.id, dataToSave)
@@ -114,7 +116,7 @@ export function ReflectionEntryForm({ indicatorSlug }: ReflectionEntryFormProps 
         } finally {
             setSaving(false)
         }
-    }, [organization, toast])
+    }, [organization, canWrite, toast])
 
     useEffect(() => {
         // Skip auto-save until the user has edited the loaded data
@@ -307,6 +309,8 @@ export function ReflectionEntryForm({ indicatorSlug }: ReflectionEntryFormProps 
 
     return (
         <div className="space-y-6">
+            {!canWrite && <p role="status" className="rounded border p-3 text-sm">Nur Ansicht. Zum Erfassen ist eine Schreibberechtigung erforderlich.</p>}
+            <fieldset disabled={!canWrite} className="space-y-6">
             {/* One card per indicator */}
             {(indicatorSlug ? [indicatorSlug] : INDICATOR_SLUGS).map((slug) => {
                 const groups = groupedQuestions.get(slug)
@@ -335,6 +339,7 @@ export function ReflectionEntryForm({ indicatorSlug }: ReflectionEntryFormProps 
                     </Card>
                 )
             })}
+            </fieldset>
 
             {/* Save status */}
             <div className="flex items-center justify-end gap-3">
@@ -350,7 +355,7 @@ export function ReflectionEntryForm({ indicatorSlug }: ReflectionEntryFormProps 
                         Gespeichert
                     </span>
                 )}
-                <Button onClick={handleSubmit} disabled={saving} size="lg">
+                <Button onClick={handleSubmit} disabled={saving || !canWrite} size="lg">
                     {saving ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     ) : (

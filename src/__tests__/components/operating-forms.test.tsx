@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_OPERATING_DATA } from '@/lib/operating-data/fields'
 
-const actions = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), preference: vi.fn(), toast: vi.fn(), replace: vi.fn(), push: vi.fn(), query: 'year=2025' }))
+const actions = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), preference: vi.fn(), toast: vi.fn(), replace: vi.fn(), push: vi.fn(), query: 'year=2025',
+  sites: [] as { id: string; name: string; label: string; organizationId: string }[] }))
 const frequency = vi.hoisted(() => ({ current: 'monthly' as 'monthly' | 'quarterly' | 'yearly' }))
 
 vi.mock('@/app/actions/reporting-preferences', () => ({
@@ -16,9 +17,10 @@ vi.mock('@/app/actions/reporting-preferences', () => ({
   confirmAnnualReporting: vi.fn(),
 }))
 vi.mock('@/app/actions/operating-data', () => ({ loadOperatingDataDraft: actions.load, saveOperatingDataDraft: actions.save }))
-vi.mock('@/app/actions/sub-organizations', () => ({ getUserSubOrganizations: async () => [
-  { id: 'kitchen', name: 'Küche', organizationId: 'org' }, { id: 'other-kitchen', name: 'Andere Küche', organizationId: 'org' },
-] }))
+const sites = [
+  { id: 'kitchen', name: 'Küche', label: 'Küche', organizationId: 'org' }, { id: 'other-kitchen', name: 'Andere Küche', label: 'Andere Küche', organizationId: 'org' },
+]
+vi.mock('@/app/actions/sub-organizations', () => ({ getUserSubOrganizations: async () => actions.sites }))
 vi.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: actions.toast }) }))
 vi.mock('next/navigation', () => ({
   usePathname: () => '/form/operating',
@@ -33,6 +35,7 @@ let container: HTMLDivElement
 beforeEach(() => {
   frequency.current = 'monthly'
   actions.query = 'year=2025'
+  actions.sites = sites
   actions.push.mockReset()
   actions.replace.mockReset()
   actions.preference.mockReset().mockImplementation(async () => ({ data: { frequency: frequency.current, revision: 1, source: 'user', suggestion: null,
@@ -151,6 +154,37 @@ for (const form of ['general', 'indicator'] as const) {
       })
       expect(actions.load).toHaveBeenCalledTimes(2)
       expect(container.querySelector<HTMLInputElement>('#foodWasteAmount')!.value).toContain('55')
+    })
+
+    it('shows loaded values read-only and never saves when the user may only view them', async () => {
+      actions.load.mockImplementation(async () => ({ frozen: false, canWrite: false, data: { ...EMPTY_OPERATING_DATA, foodWasteAmount: 100 } }))
+      await mount()
+      expect(container.querySelector<HTMLInputElement>('#foodWasteAmount')!.value).toContain('100')
+      expect(container.querySelector('#foodWasteAmount')!.matches(':disabled')).toBe(true)
+      expect(container.textContent).toContain('Nur Ansicht')
+      await act(async () => { await vi.advanceTimersByTimeAsync(2500) })
+      expect(actions.save).not.toHaveBeenCalled()
+    })
+
+    it('explains that no site is available instead of loading forever', async () => {
+      actions.sites = []
+      await mount()
+      expect(container.textContent).toContain('Keine zugänglichen Betriebe vorhanden.')
+      expect(container.textContent).not.toContain('Lade Daten')
+      expect(actions.load).not.toHaveBeenCalled()
+      expect(actions.preference).not.toHaveBeenCalled()
+    })
+
+    it('lets the user choose a site when the requested one is unavailable', async () => {
+      actions.sites = [sites[0]]
+      await act(async () => root.render(form === 'general'
+        ? <DataEntryForm defaultYear={2025} defaultSubOrgId="unavailable" />
+        : <IndicatorDataEntryForm slug="food_waste" currentSubOrgId="unavailable" currentYear={2025} />))
+      expect(container.textContent).not.toContain('Lade Daten')
+      expect(container.querySelector('#year')!.matches(':disabled')).toBe(true)
+      expect(actions.preference).not.toHaveBeenCalled()
+      await select('sub-org', 'Küche')
+      expect(actions.load.mock.calls.at(-1)![0]).toMatchObject({ subOrganizationId: 'kitchen', year: 2025 })
     })
 
     it('opens quarterly entry when the initial saved frequency is quarterly', async () => {

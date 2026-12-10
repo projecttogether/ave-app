@@ -151,7 +151,7 @@ export function QualitativeEntryForm({ indicatorSlug, defaultYear, defaultSubOrg
         })
     }), [toast])
     const selectedOrganization = subOrganizations.find(org => org.id === selectedSubOrg)
-    const { formData, setFormData, loading, saving, frozen: yearFrozen, lastSaved,
+    const { formData, setFormData, loading, saving, frozen: yearFrozen, canWrite, lastSaved,
         hasUnsavedChanges, readOnly, save } = usePeriodAutosave(selectedOrganization ? {
         organizationId: selectedOrganization.organizationId, subOrganizationId: selectedSubOrg,
         year: Number(selectedYear), month: 0,
@@ -340,7 +340,7 @@ export function QualitativeEntryForm({ indicatorSlug, defaultYear, defaultSubOrg
                                     </SelectTrigger>
                                     <SelectContent>
                                         {subOrganizations.map(org => (
-                                            <SelectItem key={org.id} value={org.id}>{org.name}</SelectItem>
+                                            <SelectItem key={org.id} value={org.id}>{org.label}</SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
@@ -397,6 +397,7 @@ export function QualitativeEntryForm({ indicatorSlug, defaultYear, defaultSubOrg
                             </div>
                         </div>
                     )}
+                    {!canWrite && <p role="status" className="rounded border p-3 text-sm">Nur Ansicht. Zum Erfassen ist eine Schreibberechtigung erforderlich.</p>}
 
                     {/* One card per indicator */}
                     {(indicatorSlug ? [indicatorSlug] : INDICATOR_SLUGS).map((slug) => {

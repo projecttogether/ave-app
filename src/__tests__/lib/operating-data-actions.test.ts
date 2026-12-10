@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_OPERATING_DATA, type OperatingPeriod } from '@/lib/operating-data/fields'
 
-const mocks = vi.hoisted(() => ({ load: vi.fn(), frozen: vi.fn(), publish: vi.fn(), transaction: vi.fn() }))
+const mocks = vi.hoisted(() => ({ load: vi.fn(), frozen: vi.fn(), publish: vi.fn(), transaction: vi.fn(), canEnter: vi.fn() }))
 vi.mock('@/app/actions/indicators', () => ({ getIndicatorAndBaseData: mocks.load }))
 vi.mock('@/app/actions/data-freeze', () => ({ isYearFrozen: mocks.frozen }))
 vi.mock('@/auth', () => ({ auth: async () => ({ user: { id: 'user' } }) }))
 vi.mock('@/lib/db', () => ({ db: { transaction: mocks.transaction } }))
 vi.mock('@/lib/operating-data/write', () => ({ publishOperatingTransaction: mocks.publish }))
 vi.mock('@/lib/operating-data/preference-store', () => ({ checkPreferenceRevision: async () => ({ frequency: 'monthly', revision: 2 }) }))
+vi.mock('@/lib/access/data-entry', () => ({ canEnterData: mocks.canEnter }))
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 import { loadOperatingDataDraft, saveOperatingDataDraft } from '@/app/actions/operating-data'
 
@@ -15,6 +16,7 @@ const period: OperatingPeriod = { organizationId: 'org', subOrganizationId: 'kit
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.frozen.mockResolvedValue(false)
+  mocks.canEnter.mockResolvedValue(true)
   mocks.transaction.mockImplementation(callback => callback('transaction'))
   mocks.publish.mockResolvedValue({ revisions: { '2025:month:1': 5 }, baselineRevision: 2, modeRevision: 1 })
 })
@@ -22,7 +24,7 @@ beforeEach(() => {
 describe('operating-data action adapter', () => {
   it('loads decimal strings and concurrency revisions even without an operating record', async () => {
     mocks.load.mockResolvedValue({ indicatorData: null, baseData: { foodWasteBaseAmount: '1000.000001', foodWasteBaseDate: '2024-02-03', baselineRevision: 3 } })
-    expect(await loadOperatingDataDraft(period)).toMatchObject({ data: { totalFoodSpend: '', foodWasteBaseAmount: '1000.000001', foodWasteBaseDate: '2024-02-03' }, frozen: false, revision: 0, baselineRevision: 3 })
+    expect(await loadOperatingDataDraft(period)).toMatchObject({ data: { totalFoodSpend: '', foodWasteBaseAmount: '1000.000001', foodWasteBaseDate: '2024-02-03' }, frozen: false, canWrite: true, revision: 0, baselineRevision: 3 })
     mocks.load.mockResolvedValue({ indicatorData: { totalFoodSpend: '0', revision: 4 }, baseData: null })
     expect(await loadOperatingDataDraft(period)).toMatchObject({ data: { totalFoodSpend: '0', foodWasteBaseAmount: '' }, revision: 4 })
   })

@@ -10,7 +10,8 @@ function deferred<T>() {
 const a: ReportingPeriod = { organizationId: 'org', subOrganizationId: 'kitchen', year: 2025, month: 1 }
 const b: ReportingPeriod = { ...a, month: 2 }
 function setup() {
-  const load = vi.fn(async (period: ReportingPeriod) => ({ data: { answer: `month ${period.month}` }, frozen: false }))
+  const load = vi.fn(async (period: ReportingPeriod): Promise<{ data: { answer: string }; frozen: boolean; canWrite?: boolean }> =>
+    ({ data: { answer: `month ${period.month}` }, frozen: false }))
   const save = vi.fn(async (_period: ReportingPeriod, _data: { answer: string }) => {})
   const onError = vi.fn()
   const editor = createPeriodAutosave({ load, save, onError })
@@ -20,6 +21,18 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-09-24T12:
 afterEach(() => vi.useRealTimers())
 
 describe('reporting-period editing', () => {
+  it('opens a period the user may only view read-only and ignores edits', async () => {
+    const { editor, load, save } = setup()
+    load.mockResolvedValueOnce({ data: { answer: 'month 1' }, frozen: false, canWrite: false })
+    await editor.select(a)
+    expect(editor.getSnapshot()).toMatchObject({ data: { answer: 'month 1' }, canWrite: false, readOnly: true })
+    editor.edit(a, { answer: 'edited' })
+    expect(await editor.save()).toBe(true)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(save).not.toHaveBeenCalled()
+    expect(editor.getSnapshot().data).toEqual({ answer: 'month 1' })
+  })
+
   it('never saves a loaded draft until it is edited', async () => {
     const { editor, save } = setup()
     await editor.select(a)

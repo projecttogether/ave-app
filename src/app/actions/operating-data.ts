@@ -14,12 +14,14 @@ import { revalidatePath } from 'next/cache'
 import { checkPreferenceRevision } from '@/lib/operating-data/preference-store'
 import { frequencyKind } from '@/lib/operating-data/preferences'
 import { userFacingError } from '@/lib/errors'
+import { canEnterData } from '@/lib/access/data-entry'
 
 export async function loadOperatingDataDraft(period: OperatingPeriod) {
-  const [result, frozen, preference] = await Promise.all([
+  const [result, frozen, preference, canWrite] = await Promise.all([
     getIndicatorAndBaseData(period.subOrganizationId, period.year, period.month),
     isYearFrozen(period.year),
     db.transaction(tx => checkPreferenceRevision(tx, period.subOrganizationId, period.year)),
+    canEnterData(db, period.organizationId, period.subOrganizationId),
   ])
   const data: OperatingDataFields = { ...EMPTY_OPERATING_DATA }
   for (const field of OPERATING_FIELDS) {
@@ -29,7 +31,7 @@ export async function loadOperatingDataDraft(period: OperatingPeriod) {
   data.foodWasteBaseDate = result.baseData?.foodWasteBaseDate
     ? new Date(result.baseData.foodWasteBaseDate).toISOString().slice(0, 10) : ''
   data.foodWasteBaseAmount = result.baseData?.foodWasteBaseAmount == null ? '' : String(result.baseData.foodWasteBaseAmount)
-  return { data, frozen, quarterly: result.reportingMode === 'quarterly', preferenceRevision: preference?.revision ?? 0,
+  return { data, frozen, canWrite, quarterly: result.reportingMode === 'quarterly', preferenceRevision: preference?.revision ?? 0,
     frequency: preference?.frequency ?? null, canEditFrequency: Boolean(preference && frequencyKind(preference.frequency) === (period.month === 0 ? 'year' : 'month')),
     modeRevision: result.modeRevision ?? 0, revision: result.indicatorData?.revision ?? 0, baselineRevision: result.baseData?.baselineRevision ?? 0 }
 }

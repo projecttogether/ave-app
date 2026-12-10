@@ -6,7 +6,7 @@ vi.mock('@/app/actions/data-freeze', () => ({ isYearFrozen: vi.fn().mockResolved
 const period = { organizationId: 'org', subOrganizationId: 'kitchen', year: 2025, month: 0 }
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.load.mockResolvedValue({ question: { option: 'Ja' } })
+  mocks.load.mockResolvedValue({ data: { question: { option: 'Ja' } }, canWrite: true })
   mocks.save.mockResolvedValue({ success: true })
 })
 it('serializes writes across editor mounts and loads after the last write', async () => {

@@ -16,6 +16,7 @@ import { evaluateQuestionnaire } from '@/lib/questions/completion'
 import { errorSummary, userFacingError } from '@/lib/errors'
 import { validateAnswers } from '@/lib/questions/validation'
 import { logger } from '@/lib/logger'
+import { canEnterData } from '@/lib/access/data-entry'
 
 export type ReflectionDataSet = {
   organizationId: string
@@ -199,9 +200,10 @@ export async function getReflectionDataSetDetail(organizationId: string): Promis
  */
 export async function getReflectionResponses(
   organizationId: string
-): Promise<ReflectionFormData> {
+): Promise<{ data: ReflectionFormData; canWrite: boolean }> {
   await assertManagerAccess(organizationId)
 
+  const canWrite = await canEnterData(db, organizationId)
   const rows = await db.query.intakeResponses.findMany({
     where: eq(intakeResponses.organizationId, organizationId),
   })
@@ -227,7 +229,7 @@ export async function getReflectionResponses(
     formData[row.questionKey] = val
   }
 
-  return formData
+  return { data: formData, canWrite }
 }
 
 /**
@@ -243,6 +245,7 @@ export async function saveAllReflectionResponses(
     if (isViewOnly(profile.roles) && !isOrgManager(profile.roles) && !isAdmin(profile.roles)) {
       return { error: 'Keine Berechtigung zum Bearbeiten (View-Only)' }
     }
+    if (!await canEnterData(db, organizationId)) return { error: 'Keine Berechtigung zum Bearbeiten.' }
 
   const userId = profile.id
   const now = new Date()

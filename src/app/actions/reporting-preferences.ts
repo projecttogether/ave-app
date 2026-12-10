@@ -14,6 +14,7 @@ import { checkPreferenceRevision, lockReportingPreference, preferenceWhere, writ
 import { operatingResult } from '@/lib/operating-data/result'
 import { INPUT_FIELDS } from '@/lib/indicators/validation'
 import { REPORTING_START_YEAR } from '@/lib/reporting-period'
+import { canEnterData } from '@/lib/access/data-entry'
 
 const scopeSchema = z.object({ subOrganizationId: z.uuid(), year: z.number().int().min(REPORTING_START_YEAR).max(2100) })
 const changeSchema = scopeSchema.extend({ frequency: reportingFrequencySchema, expectedRevision: z.number().int().nonnegative(), confirmed: z.boolean().default(false) }).strict()
@@ -34,11 +35,11 @@ export async function getReportingPreference(input: z.infer<typeof scopeSchema>)
       const previous = await tx.query.operatingReportingPreferences.findMany({ where: eq(operatingReportingPreferences.subOrganizationId, subOrganizationId), orderBy: desc(operatingReportingPreferences.reportingYear) })
       const rows = await tx.query.indicatorData.findMany({ where: and(eq(indicatorData.subOrganizationId, subOrganizationId), eq(indicatorData.reportingYear, year), isNull(indicatorData.supersededAt)) })
       const mode = await tx.query.operatingReportingModes.findFirst({ where: and(eq(operatingReportingModes.subOrganizationId, subOrganizationId), eq(operatingReportingModes.reportingYear, year)) })
-      const permission = await tx.execute(sql`SELECT app_private.can_write(${kitchen.organizationId}::uuid, ${kitchen.id}::uuid) AS allowed`)
+      const canWrite = await canEnterData(tx, kitchen.organizationId, kitchen.id)
       const annual = rows.find(row => recordPeriod(row).kind === 'year' && hasOperatingValues(row))
       return { frequency: preference?.frequency ?? null, revision: preference?.revision ?? 0, source: preference?.source ?? null,
         suggestion: inferReportingFrequency(rows, mode?.mode) ?? previous.find(p => p.reportingYear < year)?.frequency ?? null,
-        canWrite: Boolean(permission.rows[0]?.allowed), frozen: Boolean(await tx.query.dataFreezes.findFirst({ where: eq(dataFreezes.year, year) })),
+        canWrite, frozen: Boolean(await tx.query.dataFreezes.findFirst({ where: eq(dataFreezes.year, year) })),
         yearClosed: periodState({ kind: 'year', year, index: 1 }) === 'closed',
         existingPeriods: rows.filter(hasOperatingValues).map(recordPeriod),
         annual: annual ? { id: annual.id, revision: annual.revision, values: Object.fromEntries(INPUT_FIELDS.map(field => [field, annual[field]])), confirmed: annualIsConfirmed(annual, preference) } : null }

@@ -173,6 +173,16 @@ describe.skipIf(!container && !socket)('quarterly publication with real PostgreS
     finally { await database.delete(schema.dataFreezes).where(eq(schema.dataFreezes.year, 2025)) }
   })
 
+  it('keeps admins view-only, even for a kitchen of their own organization', async () => {
+    await choose('quarterly')
+    mocks.actor = 'quarter-admin'
+    expect(await preference()).toMatchObject({ frequency: 'quarterly', canWrite: false })
+    expect(unwrapOperatingResult(await loadQuarterlyEntry({ subOrganizationId: kitchen, year: 2025, quarter: 1, workflow: 'quarter' }))).toMatchObject({ canWrite: false })
+    await expect(choose('monthly', 1)).rejects.toThrow('Berechtigung')
+    await expect(publish(request({ expectedPreferenceRevision: 1 }), 'quarter-admin')).rejects.toThrow('Berechtigung')
+    expect(await active()).toEqual([])
+  })
+
   it('stores a native quarter and gives SQL, report and baseline the same coverage', async () => {
     await publish(request())
     const rows = await active()

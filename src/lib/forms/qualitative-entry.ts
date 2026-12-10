@@ -11,11 +11,11 @@ export function qualitativePeriodAdapter(onError: PeriodAdapter<QualitativeFormD
     onError,
     load(period) {
       return writes.read(reportingPeriodKey(period)!, async () => {
-        const [frozen, data] = await Promise.all([
+        const [frozen, { data, canWrite }] = await Promise.all([
           isYearFrozen(period.year),
           getQualitativeResponses(period.organizationId, period.subOrganizationId, period.year),
         ])
-        return { frozen, data }
+        return { frozen, data, canWrite }
       })
     },
     save(period, data) {

@@ -7,6 +7,7 @@ import { checkedOperatingPatch, validatePublication, type Publication, type Publ
 import { periodColumns, periodKey, recordPeriod } from './periods'
 import { checkPreferenceRevision, writeReportingPreference } from './preference-store'
 import { frequencyKind } from './preferences'
+import { canEnterData } from '@/lib/access/data-entry'
 
 export type OperatingTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0]
 export class OperatingConflict extends Error {
@@ -26,8 +27,7 @@ export async function publishOperatingTransaction(tx: OperatingTransaction, acto
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${request.subOrganizationId}, 1936028723))`)
   const [kitchen] = await tx.select().from(subOrganizations).where(eq(subOrganizations.id, request.subOrganizationId))
   if (!kitchen) throw new Error('Zugriff verweigert.')
-  const permission = await tx.execute(sql`SELECT app_private.can_write(${kitchen.organizationId}::uuid, ${kitchen.id}::uuid) AS allowed`)
-  if (!permission.rows[0]?.allowed) throw new Error('Keine Berechtigung zum Bearbeiten.')
+  if (!await canEnterData(tx, kitchen.organizationId, kitchen.id)) throw new Error('Keine Berechtigung zum Bearbeiten.')
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${actorId + ':' + request.requestId}, 1936028724))`)
   const prior = await tx.query.operatingMutationReceipts.findFirst({ where: and(eq(operatingMutationReceipts.actorId, actorId), eq(operatingMutationReceipts.requestId, request.requestId)) })
   if (prior) {

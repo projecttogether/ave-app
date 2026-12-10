@@ -3,7 +3,8 @@
 import { db } from '@/lib/db'
 import { indicatorData, operatingReportingPreferences, qualitativeResponses, subOrganizations } from '@/lib/db/schema'
 import { getOperatingTasks, type OperatingTask } from '@/lib/operating-data/preferences'
-import { eq, and, inArray, isNull, sql } from 'drizzle-orm'
+import { eq, and, inArray, isNull } from 'drizzle-orm'
+import { dataEntryAllowed } from '@/lib/access/data-entry'
 import { getUserScope } from '@/lib/datasets/scope'
 import { uuidSchema } from '@/lib/validation'
 import { SCORING_QUESTIONS } from '@/lib/qualitative/constants'
@@ -33,7 +34,7 @@ export async function getMissingData(year: number, requested: { organizationId?:
     const accessibleSubOrgs = await db.query.subOrganizations.findMany({
         where: conditions.length ? and(...conditions) : undefined,
         columns: { id: true, name: true },
-        extras: { canWrite: sql<boolean>`app_private.can_write(${subOrganizations.organizationId}, ${subOrganizations.id})`.as('can_write') },
+        extras: { canWrite: dataEntryAllowed(subOrganizations.organizationId, subOrganizations.id).as('can_write') },
         orderBy: (table, { asc }) => [asc(table.name)],
     })
 

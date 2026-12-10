@@ -11,8 +11,11 @@ vi.mock('@/components/ui/use-toast', () => ({ useToast: () => ({ toast: actions.
 import { ReflectionEntryForm } from '@/components/form/reflection-entry-form'
 import { REFLECTION_QUESTIONS } from '@/lib/reflection/constants'
 
-function loaded(text: string) {
+function answers(text: string) {
     return Object.fromEntries(REFLECTION_QUESTIONS.map(q => [q.key, { text, option: '', multiple: [], date: '' }]))
+}
+function loaded(text: string, canWrite = true) {
+    return { data: answers(text), canWrite }
 }
 let container: HTMLDivElement, root: Root
 beforeEach(() => {
@@ -45,6 +48,18 @@ describe('reflection autosave', () => {
         await act(async () => root.render(<ReflectionEntryForm />))
         expect(container.textContent).toContain('konnten nicht geladen werden')
         expect(container.querySelector('textarea')).toBeNull()
+        await act(async () => root.unmount())
+        expect(actions.save).not.toHaveBeenCalled()
+    })
+
+    it('shows answers read-only and never saves when the user may only view them', async () => {
+        actions.responses.mockResolvedValue(loaded('Gespeichert', false))
+        await act(async () => root.render(<ReflectionEntryForm />))
+        const textarea = container.querySelector('textarea')!
+        expect(textarea.value).toBe('Gespeichert')
+        expect(textarea.matches(':disabled')).toBe(true)
+        expect(container.textContent).toContain('Nur Ansicht')
+        expect([...container.querySelectorAll('button')].find(button => button.textContent?.includes('Jetzt speichern'))!.disabled).toBe(true)
         await act(async () => root.unmount())
         expect(actions.save).not.toHaveBeenCalled()
     })

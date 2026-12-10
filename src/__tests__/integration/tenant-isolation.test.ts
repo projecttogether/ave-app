@@ -16,10 +16,13 @@ import { auditLogs, indicatorData, organizations, users } from '@/lib/db/schema'
 import { getDashboardData } from '@/app/actions/dashboard'
 import { getComparisonData } from '@/app/actions/comparison'
 import { getIndicatorDataSetDetail, getIndicatorDataSets, getScoringDataSetDetail, getScoringDataSets } from '@/app/actions/datasets'
-import { getReflectionDataSetDetail, getReflectionDataSets } from '@/app/actions/reflection'
+import { getReflectionDataSetDetail, getReflectionDataSets, getReflectionResponses, saveAllReflectionResponses } from '@/app/actions/reflection'
+import { getQualitativeResponses, saveAllQualitativeResponses } from '@/app/actions/qualitative'
+import { loadOperatingDataDraft } from '@/app/actions/operating-data'
 import { exportDataSetsCsv, type DatasetExportFilters } from '@/app/actions/dataset-export'
 import { getMissingData } from '@/app/actions/missing-data'
 import { getReportingFilterOptions } from '@/lib/reporting-filter-options'
+import { getUserSubOrganizations } from '@/app/actions/sub-organizations'
 import { getIndicatorAndBaseData, getIndicatorDetails, getIndicatorTrendData } from '@/app/actions/indicators'
 import { exportUserData } from '@/app/actions/data-export'
 import { getAuditLogs } from '@/app/admin/audit/actions'
@@ -164,6 +167,28 @@ describe.skipIf(!enabled)('PostgreSQL tenant isolation', () => {
     expect(csv).toContain('Kitchen 1')
     expect(csv).not.toContain('Kitchen 0')
     expect(await exportDataSetsCsv('reflection', { organizationId: orgs[1] } as DatasetExportFilters)).toContain('Reflection 1')
+  })
+
+  it('opens every organization\'s sites in the entry forms for admins, view-only', async () => {
+    login('admin')
+    const sites = await getUserSubOrganizations()
+    expect(sites.map(site => site.id)).toEqual(expect.arrayContaining(subs))
+    expect(sites.find(site => site.id === subs[1])?.label).toBe('Organization 1 · Kitchen 1')
+    expect((await getReportingFilterOptions()).options.formSubOrgIds).toEqual(expect.arrayContaining(subs))
+    const tasks = await getMissingData(2026, { organizationId: orgs[1] })
+    expect(tasks.map(task => task.subOrganizationId)).toEqual([subs[1]])
+    expect(tasks.every(task => !task.canWriteOperating)).toBe(true)
+    const period = { organizationId: orgs[1], subOrganizationId: subs[1], year: 2026, month: 0 }
+    expect(await loadOperatingDataDraft(period)).toMatchObject({ canWrite: false, data: { totalFoodSpend: '2000' } })
+    expect(await getQualitativeResponses(orgs[1], subs[1], 2026)).toMatchObject({ canWrite: false })
+    expect(await saveAllQualitativeResponses(orgs[1], subs[1], 2025, {})).toEqual({ error: 'Keine Berechtigung zum Bearbeiten.' })
+    expect(await getReflectionResponses(orgs[0])).toMatchObject({ canWrite: false })
+    expect(await saveAllReflectionResponses(orgs[0], {})).toEqual({ error: 'Keine Berechtigung zum Bearbeiten.' })
+    login('manager-a')
+    expect((await getMissingData(2026)).every(task => task.canWriteOperating)).toBe(true)
+    expect(await loadOperatingDataDraft({ ...period, organizationId: orgs[0], subOrganizationId: subs[0] })).toMatchObject({ canWrite: true })
+    expect(await getQualitativeResponses(orgs[0], subs[0], 2026)).toMatchObject({ canWrite: true })
+    expect(await getReflectionResponses(orgs[0])).toMatchObject({ canWrite: true })
   })
 
   it.each(['basic-a', 'manager-a', 'viewer-a'])('confines the shared reporting filter for %s to their own organization', async id => {

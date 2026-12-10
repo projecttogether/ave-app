@@ -210,21 +210,20 @@ export async function getUserSubOrganizations() {
     if (!profile) throw new Error('Profile not found')
 
     const userRolesArray = profile.userRoles.map((ur: any) => ur.roleId)
+    const labelled = <T extends { name: string }>(sites: T[]) => sites.map(site => ({ ...site, label: site.name }))
 
     if (isAdmin(userRolesArray)) {
-        if (profile.organizationId) {
-            return await db.query.subOrganizations.findMany({
-                where: eq(subOrganizations.organizationId, profile.organizationId)
-            })
-        }
-        return []
+        // Admins view every organization's data in the entry forms (read-only, see canEnterData).
+        const sites = await db.query.subOrganizations.findMany({ with: { organization: { columns: { name: true } } } })
+        return sites.map(({ organization, ...site }) => ({ ...site, label: `${organization.name} · ${site.name}` }))
+            .sort((a, b) => a.label.localeCompare(b.label, 'de'))
     }
 
     if (userRolesArray.includes('org_manager') || userRolesArray.includes('org_view_only')) {
         if (!profile.organizationId) return []
-        return await db.query.subOrganizations.findMany({
+        return labelled(await db.query.subOrganizations.findMany({
             where: eq(subOrganizations.organizationId, profile.organizationId)
-        })
+        }))
     }
 
     if (userRolesArray.includes('basic_user')) {
@@ -235,8 +234,7 @@ export async function getUserSubOrganizations() {
             }
         })
 
-        const subOrgs = memberships.map(m => m.subOrganization).filter(Boolean)
-        return subOrgs
+        return labelled(memberships.map(m => m.subOrganization).filter(Boolean))
     }
 
     return []

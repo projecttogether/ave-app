@@ -86,7 +86,8 @@ export function isReportingView(pathname: string) {
   return ['analysis', 'datasets', 'tasks'].includes(reportingPage(pathname))
 }
 
-export function reportingHref(href: string, filters: ReportingFilters, formSubOrgIds?: string[]) {
+export function reportingHref(href: string, filters: ReportingFilters, formSubOrgIds?: string[],
+  sites: ReportingFilterOptions['subOrganizations'] = []) {
   if (!href.startsWith('/') || href.startsWith('//')) return href
   const url = new URL(href, 'https://ave.invalid')
   const page = reportingPage(url.pathname)
@@ -96,8 +97,10 @@ export function reportingHref(href: string, filters: ReportingFilters, formSubOr
   } else if (page === 'form' && !url.pathname.endsWith('/reflection')) {
     // Forms receive initial values only. Their own controls own the save target.
     if (!url.searchParams.has('year')) url.searchParams.set('year', String(filters.year))
-    const openable = !formSubOrgIds || formSubOrgIds.includes(filters.subOrgId ?? '')
-    if (!url.searchParams.has('subOrgId') && filters.subOrgId && openable) url.searchParams.set('subOrgId', filters.subOrgId)
+    const openable = (id: string) => !formSubOrgIds || formSubOrgIds.includes(id)
+    // A chosen organization without a chosen site opens at its first site the forms can open.
+    const site = filters.subOrgId ?? sites.find(site => site.organizationId === filters.organizationId && openable(site.id))?.id
+    if (!url.searchParams.has('subOrgId') && site && openable(site)) url.searchParams.set('subOrgId', site)
   }
   return `${url.pathname}${url.search}${url.hash}`
 }
