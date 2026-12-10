@@ -211,20 +211,21 @@ export function QuarterlyEntry() {
   const readOnly = busy || !loaded || !loaded.canWrite || loaded.frozen || (loaded.preferenceRevision !== undefined && loaded.frequency !== targetFrequency && !conflictingMode)
   const closed = draft?.entries.some(e => selection?.workflow === 'year' ? periodState(e.period) !== 'future' : periodState(e.period) === 'closed')
   return <div className="space-y-6">
-    <div><h1 className="text-2xl font-semibold">{selection?.workflow === 'year' ? 'Jahresdaten für eine Korrektur erfassen' : 'Quartalsweise Betriebsdaten erfassen'}</h1>
-      <p className="text-muted-foreground mt-2">Einen Quartalsgesamtwert eingeben oder drei Monatswerte gemeinsam bearbeiten. Entwürfe verändern noch keine Auswertung.</p></div>
+    <div><h1 className="text-2xl font-semibold">{selection?.workflow === 'year' ? 'Jahresdaten für eine Korrektur erfassen' : selection?.workflow === 'batch' ? 'Monatsdaten für eine Korrektur erfassen' : 'Quartalsweise Betriebsdaten erfassen'}</h1>
+      <p className="text-muted-foreground mt-2">{selection?.workflow === 'batch' ? 'Die Monatswerte dieses Quartals eingeben.' : selection?.workflow === 'year' ? 'Einen Gesamtwert für das Jahr eingeben.' : 'Einen Gesamtwert für das Quartal eingeben.'} Entwürfe verändern noch keine Auswertung.</p></div>
     {error && <div role="alert" className="rounded border border-destructive p-4 text-destructive">{error}<Button className="ml-3" variant="outline" disabled={busy} onClick={() => { void saveDraft().catch(e => setError(e.message)) }}>Entwurf erneut speichern</Button></div>}
     <p role="status" aria-live="polite" className="text-sm">{status}</p>
     {selection && <ReportingFrequencySelector subOrganizationId={selection.subOrganizationId} year={selection.year} beforeChange={saveDraft} refreshRevision={loaded?.preferenceRevision}
       onChanged={async frequency => {
-        if (frequency === 'yearly') window.location.assign(operatingEntryHref(selection.subOrganizationId, { kind: 'year', year: selection.year, index: 1 }))
-        else await load({ ...selection, workflow: frequency === 'quarterly' ? 'quarter' : 'batch' })
+        // Monthly and yearly values use the regular form. This page keeps only quarters and reviewed corrections.
+        if (frequency === 'quarterly') await load({ ...selection, workflow: 'quarter' })
+        else window.location.assign(operatingEntryHref(selection.subOrganizationId, frequency === 'yearly'
+          ? { kind: 'year', year: selection.year, index: 1 } : { kind: 'month', year: selection.year, index: (selection.quarter - 1) * 3 + 1 }))
       }} />}
     {selection && <div className="flex flex-wrap gap-4 rounded-lg border p-4">
       <label className="grid gap-1 text-sm">Betrieb<select className={selectStyle} disabled={busy} value={selection.subOrganizationId} onChange={e => { void load({ ...selection, subOrganizationId: e.target.value }) }}>{kitchens.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}</select></label>
       <label className="grid gap-1 text-sm">Jahr<select className={selectStyle} disabled={busy} value={selection.year} onChange={e => { void load({ ...selection, year: Number(e.target.value), quarter: Number(e.target.value) === today.year ? Math.min(selection.quarter, Math.ceil(today.month / 3)) : selection.quarter }) }}>{Array.from({ length: today.year - 2024 }, (_, i) => 2025 + i).map(year => <option key={year}>{year}</option>)}</select></label>
       <label className="grid gap-1 text-sm" hidden={selection.workflow === 'year'}>Quartal<select className={selectStyle} disabled={busy} value={selection.quarter} onChange={e => { void load({ ...selection, quarter: Number(e.target.value) }) }}>{[1, 2, 3, 4].filter(q => selection.year < today.year || q <= Math.ceil(today.month / 3)).map(q => <option key={q} value={q}>Q{q}</option>)}</select></label>
-      <label className="grid gap-1 text-sm">Vorliegende Zahlen<select className={selectStyle} disabled={busy} value={selection.workflow} onChange={e => { void load({ ...selection, quarter: e.target.value === 'year' ? 1 : selection.quarter, workflow: e.target.value as Selection['workflow'] }) }}><option value="quarter">Gesamtwert für das Quartal</option><option value="batch">Einzelwerte für die drei Monate</option><option value="year">Gesamtwert für das Jahr</option></select></label>
     </div>}
     {selection?.workflow === 'year' && !conflictingMode && <Link className="text-sm underline" href={operatingEntryHref(selection.subOrganizationId, { kind: 'year', year: selection.year, index: 1 })}>Jahresdaten bearbeiten und bestätigen</Link>}
     {loaded?.frozen && <p className="rounded border p-4">Dieses Jahr ist gesperrt. Entwürfe bleiben erhalten, können aber nicht veröffentlicht werden.</p>}

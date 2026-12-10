@@ -109,12 +109,12 @@ export function DatasetsPageClient({ filterOptions, title, subtitle, editableHea
               <TableCell>{row.subOrganizationName}</TableCell><TableCell>{row.year}</TableCell>
               <TableCell className="text-center"><Badge variant={row.completeness < 40 ? 'destructive' : 'default'}
                 className={row.completeness >= 80 ? 'bg-emerald-600' : row.completeness >= 40 ? 'bg-amber-500' : undefined}>{row.completeness}%</Badge></TableCell>
-              <TableCell>{row.lastUpdated ? new Date(row.lastUpdated).toLocaleDateString('de-DE') : '–'}</TableCell>
+              <TableCell>{row.lastUpdated ? new Date(row.lastUpdated).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–'}</TableCell>
             </TableRow>)}
           </TableBody>
         </Table></CardContent></Card>
       </TabsContent>)}
-      {filterOptions.canViewReflection && <TabsContent value="reflection"><ReflectionDatasetsTab admin={admin} /></TabsContent>}
+      {filterOptions.canViewReflection && <TabsContent value="reflection" className="space-y-4"><ReflectionDatasetsTab admin={admin} /></TabsContent>}
     </Tabs>
   </div>
 }
