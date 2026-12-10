@@ -19,6 +19,7 @@ const secondaryNavs = {
         { label: "Organisationen", href: "/admin/organizations" },
         { label: "Datensätze", href: "/admin/datasets" },
         { label: "Datensperren", href: "/admin/data-freeze" },
+        { label: "Berechnungen", href: "/admin/calculations" },
         { label: "Export", href: "/admin/export" },
         { label: "Inhalte", href: "/admin/content" },
         { label: "Allianz-Übersicht", href: "/admin/alliance" },
@@ -87,7 +88,8 @@ export function SecondaryNav({ roles }: { roles?: string[] }) {
 
     return (
         <div className="mb-6 border-b pb-2">
-            <nav className="flex items-center space-x-1 lg:space-x-3 overflow-x-auto no-scrollbar">
+            {/* The admin menu is long: wrap it instead of hiding items behind a scroll. */}
+            <nav className={cn("flex items-center", pathname.startsWith("/admin") ? "flex-wrap gap-1 lg:gap-3" : "space-x-1 lg:space-x-3 overflow-x-auto no-scrollbar")}>
                 {navItems.map((item) => {
                     const href = getHrefWithContext(item.href)
                     let isActive = false

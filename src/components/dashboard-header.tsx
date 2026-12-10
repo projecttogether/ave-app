@@ -22,6 +22,7 @@ const pathLabels: Record<string, string> = {
     users: "Benutzer",
     organizations: "Organisationen",
     "data-freeze": "Datensperren",
+    calculations: "Berechnungen",
     export: "Export",
     alliance: "Allianz",
     content: "Inhalte (Texte)",

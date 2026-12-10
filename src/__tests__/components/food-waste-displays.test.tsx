@@ -25,7 +25,7 @@ vi.mock('@/app/actions/indicators', () => ({ getIndicatorTrendData: async () => 
 vi.mock('@/lib/content/content', () => ({ getAppContent: async () => ({}) }))
 vi.mock('@/lib/db', () => ({ db: { query: { subOrganizations: { findFirst: async () => ({ name: 'Küche' }) } } } }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => '/indikatoren', useSearchParams: () => new URLSearchParams() }))
-vi.mock('@/components/dashboard/calculation-breakdown', () => ({ CalculationBreakdown: () => null }))
+vi.mock('@/components/dashboard/calculation-breakdown', () => ({ CalculationBreakdown: () => 'Berechnung und Datenabdeckung' }))
 vi.mock('@/components/editable-text', () => ({ EditableText: ({ children }: { children: ReactNode }) => children }))
 
 let root: Root
@@ -156,5 +156,7 @@ describe('food-waste displays', () => {
     const table = container.querySelector('tbody')!
     expect(table.textContent).toContain('100,0 kg')
     expect(table.textContent).not.toContain('100%')
+    // The calculation breakdown lives only in the admin area.
+    expect(container.textContent).not.toContain('Berechnung und Datenabdeckung')
   })
 })

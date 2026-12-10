@@ -1,6 +1,6 @@
 # Formula reliability
 
-The calculation detail page includes a “Berechnung und Datenabdeckung” panel. It shows the selected records, exclusions, weighted numerator and denominator, missing months, questionnaire points, and food-waste baseline sources. CSV exports support reconciliation; JSON exports contain the full calculation inputs, rules and results.
+The admin page “Berechnungen” (`/admin/calculations`) shows the “Berechnung und Datenabdeckung” panel for the selected organization, kitchen, year, period mode and indicator. Only administrators can open it or call its server actions; indicator pages show organization users their results without it. The panel shows the selected records, exclusions, weighted numerator and denominator, missing months, questionnaire points, and food-waste baseline sources. CSV exports support reconciliation; JSON exports contain the full calculation inputs, rules and results.
 
 ## Input rules
 
@@ -30,9 +30,9 @@ When changing methodology, add a new policy version, update its calculator and S
 
 Each report reads inputs, answers and baseline history in one repeatable-read database transaction. Its SHA-256 data revision identifies the exact input contents. A manual archive verifies both the data revision and formula version that the user reviewed; it rejects a stale preview.
 
-Select one kitchen to archive a report. Its JSON contains the raw amounts, selected year and period mode, questionnaire answers and scoring rules, targets, explicit baselines, historical baseline inputs, names and calculation results. PostgreSQL rejects updates and deletes of archived reports. Repeated saves of the same kitchen, period mode, formula version and data revision reuse the existing archive. Reading an archive checks the user's current organization and kitchen access.
+Select one kitchen of the administrator's own organization to archive a report. Its JSON contains the raw amounts, selected year and period mode, questionnaire answers and scoring rules, targets, explicit baselines, historical baseline inputs, names and calculation results. PostgreSQL rejects updates and deletes of archived reports. Repeated saves of the same kitchen, period mode, formula version and data revision reuse the existing archive. Reading an archive requires the admin role and row-level read access to its organization.
 
-Freezing a year archives each kitchen in automatic, monthly, annual and quarterly modes, then freezes the year in the same transaction. Year and baseline advisory locks serialize concurrent writes while the snapshots are created. Unfreezing does not delete archives; a later freeze can add new revisions. The detail page labels archived results separately from the live charts.
+Freezing a year archives each kitchen in automatic, monthly, annual and quarterly modes, then freezes the year in the same transaction. Year and baseline advisory locks serialize concurrent writes while the snapshots are created. Unfreezing does not delete archives; a later freeze can add new revisions. The admin page labels archived results separately from the current data.
 
 Archives start when this feature is deployed or when a user explicitly saves a report. The system cannot reconstruct a previously published report whose inputs have already changed. Existing frozen years are not silently represented as historical snapshots from the time of their original freeze.
 
