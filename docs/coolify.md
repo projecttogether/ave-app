@@ -2,8 +2,8 @@
 
 > Production moved to its own server in November 2026, and the staging copy
 > (`staging.ave-gastro.org`) replaces the dev copy ([Deployment](deployment.md)).
-> Until Coolify is switched off, it still runs the old dev copy
-> (`dev.ave-gastro.org`) and the old production installation as the way back.
+> The old dev copy (`dev.ave-gastro.org`) and the former production
+> installation on Coolify are inactive. This guide describes that former setup.
 
 This guide details how to deploy the AVE Dashboard to a self-hosted Hetzner server using [Coolify](https://coolify.io/).
 

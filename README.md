@@ -242,7 +242,7 @@ production; see [`docs/deployment.md`](docs/deployment.md).
 3.  **Env Vars:** The GitHub environments `staging` and `production` and the server provide them (see [Environment Variables](#environment-variables) and [Deployment](docs/deployment.md#settings)).
 4.  **Health Check:** `/api/health` -- returns 200 when the database is reachable and the installed formula revision matches, or 503 otherwise.
 
-Until Coolify is switched off, it runs the old dev copy; see [`docs/coolify.md`](docs/coolify.md).
+The old Coolify copies (the dev copy and the former production installation) are inactive; [`docs/coolify.md`](docs/coolify.md) describes that former setup.
 
 ## Project Structure
 

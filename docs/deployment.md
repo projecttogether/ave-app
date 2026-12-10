@@ -17,9 +17,8 @@ The repository
 up the server (`ansible/playbooks/ave-app.yml`, role `team_app`). Staging
 tells search engines not to index it.
 
-Until Coolify is switched off, [Coolify](coolify.md) still runs the old dev
-copy (`dev.ave-gastro.org`) and the old production installation as the way
-back.
+The old [Coolify](coolify.md) copies, the dev copy (`dev.ave-gastro.org`) and
+the former production installation, are inactive and no longer a way back.
 
 ## Releasing to production
 
