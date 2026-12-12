@@ -7,7 +7,8 @@ import { and, eq, isNull, or, desc, sql } from 'drizzle-orm'
 import { auth } from '@/auth'
 import { db } from '@/lib/db'
 import { indicatorData, subOrganizations, operatingReportingModes, operatingEntryDrafts, operatingDataRevisions, dataFreezes } from '@/lib/db/schema'
-import { INPUT_FIELDS } from '@/lib/indicators/validation'
+import { hasOperatingValues } from '@/lib/operating-data/coverage'
+import { operatingAnswers, numericAmounts, MISSING_AMOUNT, missingAmount } from '@/lib/operating-data/fields'
 import { revalidatePath } from 'next/cache'
 import { operatingValuesSchema, publicationSchema, type EntryDraft, type Publication, validatePublication } from '@/lib/operating-data/publication'
 import { inputPeriodSchema, periodKey, periodState, recordPeriod } from '@/lib/operating-data/periods'
@@ -51,13 +52,13 @@ async function loadQuarterlyEntryInternal(input: Selection) {
     const initial: EntryDraft = { expectedPreferenceRevision: preference?.revision ?? 0, expectedModeRevision: mode?.revision ?? 0, entries: periods.map(period => {
       const row = rows.find(row => periodKey(recordPeriod(row)) === periodKey(period))
       return { period, expectedRevision: row?.revision ?? 0, coverageConfirmed: row?.coverageConfirmed ?? false,
-        values: Object.fromEntries(INPUT_FIELDS.map(field => [field, row?.[field] ?? null])) }
+        values: operatingAnswers(row) }
     }) }
     // Published revisions are never overwritten by a stale stored draft silently.
     return { selection, revisions, frequency: preference?.frequency ?? null, preferenceRevision: preference?.revision ?? 0, mode: mode?.mode ?? 'legacy', modeRevision: mode?.revision ?? 0, draft: draft?.payload ?? initial,
       draftRevision: draft?.revision ?? 0, saved: initial, frozen, canWrite,
       baseline: { amount: kitchen.foodWasteBaseAmount, date: kitchen.foodWasteBaseDate?.toISOString().slice(0, 10) ?? null, expectedRevision: kitchen.baselineRevision },
-      existingPeriods: rows.filter(row => INPUT_FIELDS.some(field => row[field] !== null)).map(row => ({ period: recordPeriod(row), revision: row.revision })),
+      existingPeriods: rows.filter(hasOperatingValues).map(row => ({ period: recordPeriod(row), revision: row.revision })),
       sourceRevision: operatingSourceRevision(rows, { amount: kitchen.foodWasteBaseAmount, date: kitchen.foodWasteBaseDate, revision: kitchen.baselineRevision }, mode) }
   }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
 }
@@ -100,6 +101,7 @@ async function saveQuarterlyDraftInternal(input: Selection, payload: EntryDraft,
 async function publishQuarterlyEntryInternal(input: Publication) {
   if (input.workflow === 'legacy') throw new Error('Ungültiger Erfassungsweg.')
   const actorId = await actor()
+  if (!input.entries.length || input.entries.some(entry => missingAmount(entry.values))) throw new Error(MISSING_AMOUNT)
   const result = await db.transaction(tx => publishOperatingTransaction(tx, actorId, input))
   for (const path of ['/dashboard', '/indikatoren', '/vergleich', '/datasets', '/tasks']) revalidatePath(path)
   return result
@@ -117,7 +119,7 @@ async function previewPeriodConversionInternal(input: Omit<Publication, 'convers
     const before = await loadCalculationReport(tx, { organizationId: kitchen.organizationId, subOrganizationId: kitchen.id }, request.year, 'auto')
     const proposedRows = request.entries.map((e, i) => ({ id: `proposed-${i}`, subOrganizationId: kitchen.id, reportingYear: request.year,
       reportingMonth: e.period.kind === 'quarter' ? null : e.period.kind === 'year' ? 0 : e.period.index,
-      periodKind: e.period.kind, periodIndex: e.period.index, ...e.values }))
+      periodKind: e.period.kind, periodIndex: e.period.index, ...numericAmounts(e.values) }))
     const afterInputs = { ...before.inputs, rows: proposedRows, reportingModes: [{ subOrganizationId: kitchen.id, mode, revision: (sourceMode?.revision ?? 0) + 1 }], kitchens: before.inputs.kitchens.map(k => request.baseline ? { ...k, foodWasteBaseAmount: request.baseline.amount, foodWasteBaseDate: request.baseline.date } : k) }
     const after = buildCalculationReport(afterInputs, inputRevision(afterInputs))
     return { before, after, sourceRevision: operatingSourceRevision(rows, { amount: kitchen.foodWasteBaseAmount, date: kitchen.foodWasteBaseDate, revision: kitchen.baselineRevision }, sourceMode),

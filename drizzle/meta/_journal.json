@@ -239,6 +239,13 @@
       "when": 1791072000000,
       "tag": "0042_protected_account_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797120000000,
+      "tag": "0044_operating_no_data",
+      "breakpoints": true
     }
   ]
 }

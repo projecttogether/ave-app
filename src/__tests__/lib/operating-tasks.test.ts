@@ -17,6 +17,11 @@ describe('tasks follow the chosen reporting frequency', () => {
     expect(tasks.map(task => task.period.index)).toEqual([2, 3, 4, 5, 6, 7, 8])
     expect(tasks.every(task => task.period.kind === 'month' && task.state === 'due')).toBe(true)
   })
+  it('keeps a monthly draft due until submission and counts an explicit no-data response', () => {
+    const month = row({ kind: 'month', year: 2026, index: 1 })
+    expect(getOperatingTasks(2026, 'monthly', [{ ...month, monthlyDraft: true }], null, now)).toHaveLength(8)
+    expect(getOperatingTasks(2026, 'monthly', [{ ...month, totalFoodSpend: null, noDataFields: ['totalFoodSpend'] }], null, now)).toHaveLength(7)
+  })
   it('lists quarters, never monthly reminders, at the Berlin quarter boundary', () => {
     const rows = [row({ kind: 'quarter', year: 2026, index: 1 })]
     expect(getOperatingTasks(2026, 'quarterly', rows, null, now).map(task => task.period.index)).toEqual([2])

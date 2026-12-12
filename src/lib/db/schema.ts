@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   boolean,
 } from "drizzle-orm/pg-core";
+import type { InputField } from "@/lib/indicators/validation";
 import type { AdapterAccount } from "@auth/core/adapters";
 import { relations, sql } from "drizzle-orm";
 
@@ -165,6 +166,8 @@ export const indicatorData = pgTable("indicator_data", {
   periodIndex: integer('period_index'),
   revision: integer('revision').notNull().default(1),
   coverageConfirmed: boolean('coverage_confirmed').notNull().default(false),
+  noDataFields: text('no_data_fields').array().$type<InputField[]>().notNull().default([]),
+  monthlyDraft: boolean('monthly_draft').notNull().default(false),
   supersededAt: timestamp('superseded_at', { withTimezone: true }),
 
   // Financials

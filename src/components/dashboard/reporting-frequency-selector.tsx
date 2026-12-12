@@ -7,6 +7,9 @@ import { unwrapOperatingResult } from '@/lib/operating-data/result'
 import { FREQUENCY_LABELS, type ReportingFrequency } from '@/lib/operating-data/preferences'
 import { periodLabel } from '@/lib/operating-data/periods'
 import { INPUT_LABELS, type InputField } from '@/lib/indicators/validation'
+import { AmountEntryHint } from './amount-entry-hint'
+import { NO_DATA, missingAmount } from '@/lib/operating-data/fields'
+import { operatingEntryHref } from '@/lib/operating-data/entry-selection'
 import { Button } from '@/components/ui/button'
 
 type Status = Exclude<Awaited<ReturnType<typeof getReportingPreference>>['data'], undefined>
@@ -86,6 +89,7 @@ export function ReportingFrequencySelector({ subOrganizationId, year, beforeChan
   }
 
   if (!subOrganizationId) return null
+  const incomplete = annualReview?.annual && missingAmount(annualReview.annual.values)
   const disabled = busy || !data?.canWrite || data.frozen
   return <section aria-label="Erfassungsrhythmus" className="rounded-lg border p-4 space-y-3" aria-busy={busy}>
     <div><h3 className="font-medium">Erfassungsrhythmus für {year}</h3>
@@ -115,9 +119,13 @@ export function ReportingFrequencySelector({ subOrganizationId, year, beforeChan
         {data.yearClosed && <Button type="button" variant="outline" disabled={disabled} onClick={() => { void reviewAnnual() }}>Jahresdaten prüfen</Button>}
         {annualReview && <div className="rounded border p-3 space-y-3">
           {annualReview.annual ? <>
-            <p>Gespeicherte Jahreswerte für {year}. Bitte vor der Bestätigung prüfen. Leer bedeutet unbekannt.</p>
-            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">{Object.entries(annualReview.annual.values).map(([field, value]) => <div key={field}><dt className="text-muted-foreground">{INPUT_LABELS[field as InputField]}</dt><dd>{value ?? 'Unbekannt'}{value != null ? field === 'foodWasteAmount' ? ' kg' : ' €' : ''}</dd></div>)}</dl>
-            <Button type="button" disabled={disabled} onClick={() => { void confirmAnnual() }}>Jahresdaten bestätigen</Button>
+            <p>Gespeicherte Jahreswerte für {year}. Bitte vor der Bestätigung prüfen.</p>
+            <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">{Object.entries(annualReview.annual.values).map(([field, value]) => <div key={field}><dt className="text-muted-foreground">{INPUT_LABELS[field as InputField]}</dt><dd>{value ?? 'Offen'}{value != null && value !== NO_DATA ? field === 'foodWasteAmount' ? ' kg' : ' €' : ''}</dd></div>)}</dl>
+            {incomplete ? <>
+              <p role="alert" className="text-destructive">Es fehlen noch Angaben. Bitte beachte den folgenden Hinweis.</p>
+              <AmountEntryHint id="annual-amount-hint" />
+              <Link className="underline" href={operatingEntryHref(subOrganizationId, { kind: 'year', year, index: 1 })}>Jahresdaten vervollständigen</Link>
+            </> : <Button type="button" disabled={disabled} onClick={() => { void confirmAnnual() }}>Jahresdaten bestätigen</Button>}
           </> : <p>Es sind noch keine Jahreswerte gespeichert. Bitte zuerst die Jahresdaten erfassen.</p>}
         </div>}
       </div>}

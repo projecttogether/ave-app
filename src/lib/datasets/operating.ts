@@ -1,3 +1,4 @@
+import { operatingAnswers } from '@/lib/operating-data/fields'
 import { and, eq, or, isNull, type SQL } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { qualitativeResponses, indicatorData } from '@/lib/db/schema'
@@ -34,7 +35,7 @@ export async function readOperatingDataset(options: { where: SQL | undefined; or
   const asString = (value: number | null) => value === null ? null : String(value)
   return rows.map(row => {
     const score = row.reportingMonth === 0 ? scores.get(keyFor(row)) ?? EMPTY_QUALITATIVE_SCORES : EMPTY_QUALITATIVE_SCORES
-    return { ...row,
+    return { ...row, ...operatingAnswers(row),
       plantBasedScoringResult: asString(score.plant_based), organicScoringResult: asString(score.organic),
       fairTradeScoringResult: asString(score.fair_trade), foodWasteScoringResult: asString(score.food_waste),
       regionalScoringResult: asString(score.regional), seasonalScoringResult: asString(score.seasonal),

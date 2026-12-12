@@ -2,7 +2,7 @@ import { INPUT_FIELDS } from '@/lib/indicators/validation'
 import { coveredMonths, type PeriodRecord } from './periods'
 
 export function hasOperatingValues(row: Record<string, unknown>) {
-  return INPUT_FIELDS.some(field => row[field] !== null && row[field] !== undefined && row[field] !== '')
+  return (Array.isArray(row.noDataFields) && row.noDataFields.length > 0) || INPUT_FIELDS.some(field => row[field] !== null && row[field] !== undefined && row[field] !== '')
 }
 
 export function reportingCoverage(rows: readonly (PeriodRecord & { subOrganizationId: string })[]) {

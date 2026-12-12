@@ -5,6 +5,7 @@ import { EMPTY_OPERATING_DATA, OPERATING_FIELDS, operatingPeriodKey,
 
 export type OperatingSave = {
   period: OperatingPeriod
+  submit?: string
   data?: OperatingValues
   baseline?: BaselineValues
   expectedRevision?: number
@@ -39,6 +40,7 @@ type Draft = {
   pending?: ReturnType<typeof setTimeout>
   inFlight?: Promise<void>
   error: string | null
+  submitted?: boolean
   lastSaved: Date | null
   recordRevision: number
   modeRevision: number
@@ -63,6 +65,7 @@ export type OperatingEditorState = {
     recordRevision: number
     saving: boolean
     dirty: boolean
+    submitted?: boolean
     lastSaved: Date | null
   } | null
   failures: { key: string; period: OperatingPeriod; error: string }[]
@@ -89,7 +92,7 @@ export function createOperatingDataEditor(adapter: OperatingDataAdapter) {
         key: draft.key, period: draft.period,
         data: { ...EMPTY_OPERATING_DATA, ...draft.values, ...baselineFor(draft)?.values },
         loaded: draft.loaded, loading: draft.loading, frozen: draft.frozen, canWrite: draft.canWrite, quarterly: draft.quarterly, canEditFrequency: draft.canEditFrequency, frequency: draft.frequency, preferenceRevision: draft.preferenceRevision, recordRevision: draft.recordRevision,
-        saving: draft.saving, dirty: dirty(draft), lastSaved: draft.lastSaved,
+        saving: draft.saving, dirty: dirty(draft), lastSaved: draft.lastSaved, submitted: draft.submitted,
       } : null,
       failures: [...drafts.values()].filter(d => d.error).map(d => ({ key: d.key, period: d.period, error: d.error! })),
       pending: [...drafts.values()].some(d => dirty(d) || d.saving),
@@ -116,6 +119,7 @@ export function createOperatingDataEditor(adapter: OperatingDataAdapter) {
       // Loading never replaces edits. An inactive period only updates its own cache.
       if (draft.revision === draft.savedRevision) {
         draft.values = Object.fromEntries(OPERATING_FIELDS.map(field => [field, response.data[field]])) as OperatingValues
+        draft.submitted = false
         draft.recordRevision = response.revision ?? 0
         draft.modeRevision = response.modeRevision ?? 0
       }
@@ -152,7 +156,7 @@ export function createOperatingDataEditor(adapter: OperatingDataAdapter) {
     }
   }
 
-  async function flush(key = selected): Promise<void> {
+  async function flush(key = selected, submit?: string): Promise<void> {
     const draft = key ? drafts.get(key) : undefined
     if (!draft) return
     clearTimer(draft)
@@ -181,7 +185,7 @@ export function createOperatingDataEditor(adapter: OperatingDataAdapter) {
       // A newer successful write may already have satisfied a queued baseline edit.
       const pendingBaseline = baselineValues && baselineRevision > baseline.savedRevision ? baselineValues : undefined
       if (data || pendingBaseline) {
-        saveToken.request ??= { period: draft.period, data, baseline: pendingBaseline,
+        saveToken.request ??= { period: draft.period, data, baseline: pendingBaseline, submit,
           expectedRevision: draft.recordRevision, expectedPreferenceRevision: draft.preferenceRevision, expectedModeRevision: draft.modeRevision, expectedBaselineRevision: baseline.recordRevision, requestId }
         const result = await adapter.save(saveToken.request)
         if (result.error) throw new Error(result.error)
@@ -191,6 +195,7 @@ export function createOperatingDataEditor(adapter: OperatingDataAdapter) {
         }
         baseline.recordRevision = result.baselineRevision ?? baseline.recordRevision
       }
+      draft.submitted = Boolean(saveToken.request?.submit)
       draft.savedRevision = revision
       if (baselineValues) baseline.savedRevision = Math.max(baseline.savedRevision, baselineRevision)
       draft.lastSaved = new Date()
@@ -258,6 +263,17 @@ export function createOperatingDataEditor(adapter: OperatingDataAdapter) {
       emit()
     },
     flush,
+    async save(key: string, submit?: string) {
+      const draft = drafts.get(key)
+      if (!draft || !editable(draft) || draft.saving) return
+      // Only a monthly submission needs another write after autosave. Rewriting
+      // an unchanged annual row would invalidate the year-end confirmation.
+      if (submit && draft.period.month && draft.revision === draft.savedRevision) draft.revision++
+      const submission = draft.revision > draft.savedRevision ? submit : undefined
+      // A retry keeps its request ID, a switch between draft and submit cannot.
+      if (draft.token?.request?.submit !== submission) draft.token = undefined
+      await flush(key, submission)
+    },
     async saveAndCheck() {
       for (const draft of drafts.values()) {
         await flush(draft.key)

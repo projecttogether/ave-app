@@ -1,5 +1,6 @@
 'use server'
 
+import { NO_DATA, operatingAnswers } from '@/lib/operating-data/fields'
 import { checkPreferenceRevision } from '@/lib/operating-data/preference-store'
 import { frequencyKind } from '@/lib/operating-data/preferences'
 import { operatingResult } from '@/lib/operating-data/result'
@@ -34,6 +35,7 @@ class RowIssue extends Error {}
 
 /** Stored amounts come back from PostgreSQL with their column scale, so compare numerically. */
 function sameAmount(stored: unknown, next: unknown) {
+  if (stored === NO_DATA || next === NO_DATA) return stored === next
   if (stored == null || next == null) return stored == null && next == null
   return decimal(stored).eq(decimal(next))
 }
@@ -69,7 +71,8 @@ async function previewIndicatorCsvInternal(formData: FormData): Promise<CsvPrevi
         const existing = yearRows.find(item => periodKey(recordPeriod(item)) === periodKey(row.period))
         // Only real changes are previewed and written. A reimported export otherwise
         // rewrites every row and hides the edited cells among unchanged ones.
-        const changes = Object.fromEntries(Object.entries(row.values).filter(([field, value]) => !sameAmount(existing?.[field as InputField], value))) as OperatingPatch
+        const answers = operatingAnswers(existing)
+        const changes = Object.fromEntries(Object.entries(row.values).filter(([field, value]) => !sameAmount(answers[field as InputField], value))) as OperatingPatch
         const coverageChanged = row.period.kind === 'quarter' && existing?.coverageConfirmed !== row.coverageConfirmed
         if (!Object.keys(changes).length && !coverageChanged) { unchanged++; continue }
         if (await tx.query.dataFreezes.findFirst({ where: eq(dataFreezes.year, row.period.year) })) throw new RowIssue(`Das Berichtsjahr ${row.period.year} ist gesperrt.`)
@@ -85,7 +88,7 @@ async function previewIndicatorCsvInternal(formData: FormData): Promise<CsvPrevi
         group.entries.push({ period: row.period, expectedRevision: existing?.revision ?? 0, coverageConfirmed: row.coverageConfirmed, values: changes })
         groups.set(groupKey, group)
         organizations[kitchen.id] = kitchen.organizationId
-        rows.push({ kitchen: kitchen.name, period: periodLabel(row.period), before: Object.fromEntries(Object.keys(changes).map(field => [field, existing?.[field as InputField] ?? null])), changes })
+        rows.push({ kitchen: kitchen.name, period: periodLabel(row.period), before: Object.fromEntries(Object.keys(changes).map(field => [field, answers[field as InputField] ?? null])), changes })
       } catch (error) {
         if (!(error instanceof RowIssue)) throw error
         issues.push({ line: row.line, column: '', message: error.message })

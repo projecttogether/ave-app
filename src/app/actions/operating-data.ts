@@ -1,10 +1,11 @@
 'use server'
 
-import { normalizeIndicatorInput, validateIndicatorInput, validateAmount } from '@/lib/indicators/validation'
+import { validateIndicatorInput, validateAmount, isBlank } from '@/lib/indicators/validation'
 import { getIndicatorAndBaseData } from './indicators'
 import { isYearFrozen } from './data-freeze'
 import { getFutureReportingPeriodMessage, isFutureReportingPeriod } from '@/lib/reporting-period'
-import { EMPTY_OPERATING_DATA, OPERATING_FIELDS, type OperatingDataFields, type OperatingPeriod } from '@/lib/operating-data/fields'
+import { amountFields, missingAmount, MISSING_AMOUNT, numericAmounts, operatingAnswers,
+  EMPTY_OPERATING_DATA, OPERATING_FIELDS, type OperatingDataFields, type OperatingPeriod } from '@/lib/operating-data/fields'
 import type { OperatingSave } from '@/lib/operating-data/editor'
 import { db } from '@/lib/db'
 import { auth } from '@/auth'
@@ -24,9 +25,9 @@ export async function loadOperatingDataDraft(period: OperatingPeriod) {
     canEnterData(db, period.organizationId, period.subOrganizationId),
   ])
   const data: OperatingDataFields = { ...EMPTY_OPERATING_DATA }
+  const answers = operatingAnswers(result.indicatorData ?? undefined)
   for (const field of OPERATING_FIELDS) {
-    const value = result.indicatorData?.[field]
-    data[field] = value === null || value === undefined ? '' : String(value)
+    data[field] = answers[field] ?? ''
   }
   data.foodWasteBaseDate = result.baseData?.foodWasteBaseDate
     ? new Date(result.baseData.foodWasteBaseDate).toISOString().slice(0, 10) : ''
@@ -36,12 +37,16 @@ export async function loadOperatingDataDraft(period: OperatingPeriod) {
     modeRevision: result.modeRevision ?? 0, revision: result.indicatorData?.revision ?? 0, baselineRevision: result.baseData?.baselineRevision ?? 0 }
 }
 
-export async function saveOperatingDataDraft({ period, data, baseline, expectedRevision = 0, expectedBaselineRevision = 0, expectedModeRevision, expectedPreferenceRevision, requestId }: OperatingSave) {
+export async function saveOperatingDataDraft({ period, data, baseline, submit, expectedRevision = 0, expectedBaselineRevision = 0, expectedModeRevision, expectedPreferenceRevision, requestId }: OperatingSave) {
   if (isFutureReportingPeriod(period.year, period.month)) {
     return { error: getFutureReportingPeriodMessage(period.year, period.month) }
   }
   if (await isYearFrozen(period.year)) return { error: 'Das Berichtsjahr ist für die Bearbeitung gesperrt.' }
-  const issues = data ? validateIndicatorInput(data) : []
+  if (submit !== undefined) {
+    const required = amountFields(submit)
+    if (!data || !required.length || missingAmount(data, required)) return { error: MISSING_AMOUNT }
+  }
+  const issues = data ? validateIndicatorInput(numericAmounts(data)) : []
   const baselineIssue = baseline ? validateAmount(baseline.foodWasteBaseAmount, 'foodWasteBaseAmount', 'Jährliche Basis-Abfallmenge') : null
   if (baselineIssue) issues.push(baselineIssue)
   if (issues.length) return { error: issues.map(issue => issue.message).join(' ') }
@@ -49,9 +54,12 @@ export async function saveOperatingDataDraft({ period, data, baseline, expectedR
     const session = await auth()
     if (!session?.user?.id) return { error: 'Nicht eingeloggt.' }
     const inputPeriod = recordPeriod({ reportingYear: period.year, reportingMonth: period.month })
+    const values = data && Object.fromEntries(OPERATING_FIELDS.filter(field => field in data)
+      .map(field => [field, isBlank(data[field]) ? null : data[field]]))
     const result = await db.transaction(tx => publishOperatingTransaction(tx, session.user!.id!, {
       subOrganizationId: period.subOrganizationId, year: period.year, requestId: requestId ?? crypto.randomUUID(), workflow: 'legacy', expectedModeRevision, expectedPreferenceRevision,
-      entries: data ? [{ period: inputPeriod, expectedRevision, values: normalizeIndicatorInput(data) }] : [],
+      entries: data && values ? [{ period: inputPeriod, expectedRevision, values,
+        monthlyDraft: period.month !== 0 && (!submit || Boolean(missingAmount(data))) }] : [],
       baseline: baseline ? { amount: baseline.foodWasteBaseAmount === '' ? null : String(baseline.foodWasteBaseAmount), date: baseline.foodWasteBaseDate || null, expectedRevision: expectedBaselineRevision } : undefined,
     }))
     for (const path of ['/dashboard', '/indikatoren', '/vergleich', '/datasets', '/tasks']) revalidatePath(path)
