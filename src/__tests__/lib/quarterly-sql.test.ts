@@ -1,3 +1,4 @@
+import { INPUT_FIELDS } from '@/lib/indicators/validation'
 import { unwrapOperatingResult } from '@/lib/operating-data/result'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
@@ -75,6 +76,7 @@ describe.skipIf(!container && !socket)('quarterly publication with real PostgreS
   const preference = (year = 2025) => getReportingPreference({ subOrganizationId: kitchen, year }).then(unwrapOperatingResult)
   const choose = (frequency: 'monthly' | 'quarterly' | 'yearly', expectedRevision = 0, confirmed = false) =>
     setReportingFrequency({ subOrganizationId: kitchen, year: 2025, frequency, expectedRevision, confirmed }).then(unwrapOperatingResult)
+  const unavailable = Object.fromEntries(INPUT_FIELDS.map(field => [field, 'keine Angabe']))
   const annualRequest = (overrides: Partial<Publication> = {}) => request({ workflow: 'legacy', expectedPreferenceRevision: 1,
     entries: [{ period: { kind: 'year', year: 2025, index: 1 }, expectedRevision: 0, values: { totalFoodSpend: '0' } }], ...overrides })
 
@@ -87,9 +89,43 @@ describe.skipIf(!container && !socket)('quarterly publication with real PostgreS
     expect(await choose('yearly', 1)).toMatchObject({ revision: 1 })
   })
 
-  it('confirms the reviewed annual revision, accepts zero, and reopens after a later edit', async () => {
+  it('requires answers on annual confirmation and quarterly publication, but permits incomplete drafts', async () => {
     await choose('yearly')
     await publish(annualRequest())
+    const [row] = await active()
+    expect((await confirmAnnualReporting({ subOrganizationId: kitchen, year: 2025, expectedRevision: 1,
+      recordId: row.id, recordRevision: row.revision })).error).toContain('keine Angabe')
+    expect((await preference()).annual?.confirmed).toBe(false)
+    expect((await publishQuarterlyEntry(request())).error).toContain('keine Angabe')
+  })
+
+  it('keeps marker-only periods, restores answers and replaces or clears just the edited markers', async () => {
+    await choose('quarterly')
+    const input = request({ expectedPreferenceRevision: 1 })
+    input.entries[0].values = unavailable
+    unwrapOperatingResult(await publishQuarterlyEntry(input))
+    const [row] = await active()
+    expect(row.noDataFields).toEqual(INPUT_FIELDS)
+    expect(row.totalFoodSpend).toBeNull()
+    expect(getOperatingTasks(2025, 'quarterly', [row])).toHaveLength(3)
+    const selection = { subOrganizationId: kitchen, year: 2025, quarter: 1, workflow: 'quarter' as const }
+    expect(unwrapOperatingResult(await loadQuarterlyEntry(selection)).saved.entries[0].values).toEqual(unavailable)
+    await expect(pool.query('UPDATE indicator_data SET total_food_spend=0 WHERE id=$1', [row.id])).rejects.toMatchObject({ code: '23514' })
+    const form = new FormData()
+    form.set('file', new File([`format_version,sub_organization_id,reporting_year,period_kind,period_index,coverage_confirmed,total_food_spend,organic_spend,meat_spend
+2,${kitchen},2025,quarter,1,true,0,__CLEAR__,keine Angabe`], 'markers.csv'))
+    const preview = unwrapOperatingResult(await previewIndicatorCsv(form))
+    expect(preview.rows[0].changes).toEqual({ totalFoodSpend: '0', organicSpend: null })
+    const commit = new FormData(); commit.set('previewToken', preview.token)
+    expect(await importIndicatorCsv(commit)).toMatchObject({ success: true })
+    const [updated] = await active()
+    expect(updated).toMatchObject({ totalFoodSpend: '0', organicSpend: null, meatSpend: null })
+    expect(updated.noDataFields).toEqual(INPUT_FIELDS.filter(field => field !== 'totalFoodSpend' && field !== 'organicSpend'))
+  })
+
+  it('confirms the reviewed annual revision, accepts zero, and reopens after a later edit', async () => {
+    await choose('yearly')
+    await publish(annualRequest({ entries: [{ ...annualRequest().entries[0], values: { ...unavailable, totalFoodSpend: '0' } }] }))
     const [row] = await active()
     const confirmation = { subOrganizationId: kitchen, year: 2025, expectedRevision: 1, recordId: row.id, recordRevision: row.revision }
     expect((await preference()).annual?.confirmed).toBe(false)
@@ -144,7 +180,7 @@ describe.skipIf(!container && !socket)('quarterly publication with real PostgreS
     const loaded = unwrapOperatingResult(await loadQuarterlyEntry(selection))
     expect(loaded.saved.entries).toHaveLength(1)
     expect(loaded.saved.entries[0].period.kind).toBe('year')
-    const input = annualRequest({ expectedModeRevision: loaded.modeRevision })
+    const input = annualRequest({ expectedModeRevision: loaded.modeRevision, entries: [{ ...annualRequest().entries[0], values: unavailable }] })
     const { workflow: _workflow, ...forPreview } = input
     const preview = unwrapOperatingResult(await previewPeriodConversion(forPreview, 'legacy'))
     const converted = { ...input, workflow: 'conversion' as const, conversion: { mode: 'legacy' as const, frequency: 'yearly' as const,
@@ -378,7 +414,7 @@ describe.skipIf(!container && !socket)('quarterly publication with real PostgreS
       expect(await choose(frequency, 1)).toMatchObject({ kind: 'conversion', href: expect.stringContaining(`workflow=${workflow}`) })
       const selection = { subOrganizationId: kitchen, year: 2025, quarter: 1, workflow }
       const loaded = unwrapOperatingResult(await loadQuarterlyEntry(selection))
-      const draft = { ...loaded.draft, entries: loaded.draft.entries.map(entry => ({ ...entry, values: { totalFoodSpend: '1000' } })) }
+      const draft = { ...loaded.draft, entries: loaded.draft.entries.map(entry => ({ ...entry, values: { ...unavailable, totalFoodSpend: '1000' } })) }
       expect(unwrapOperatingResult(await saveQuarterlyDraft(selection, draft, 0))).toMatchObject({ revision: 1 })
       const { workflow: _workflow, ...input } = request({ ...draft })
       const preview = unwrapOperatingResult(await previewPeriodConversion(input, 'legacy'))

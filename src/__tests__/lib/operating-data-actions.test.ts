@@ -28,6 +28,18 @@ describe('operating-data action adapter', () => {
     mocks.load.mockResolvedValue({ indicatorData: { totalFoodSpend: '0', revision: 4 }, baseData: null })
     expect(await loadOperatingDataDraft(period)).toMatchObject({ data: { totalFoodSpend: '0', foodWasteBaseAmount: '' }, revision: 4 })
   })
+  it('round-trips explicit missing amounts separately from empty and measured zero', async () => {
+    mocks.load.mockResolvedValue({ indicatorData: { totalFoodSpend: '0', organicSpend: null, noDataFields: ['organicSpend'] } })
+    const { data } = await loadOperatingDataDraft(period)
+    expect(data).toMatchObject({ organicSpend: 'keine Angabe', totalFoodSpend: '0', meatSpend: '' })
+    expect(await saveOperatingDataDraft({ period, data, submit: 'operating' })).toHaveProperty('error')
+    expect(await saveOperatingDataDraft({ period, data, submit: 'fair_trade_percentage' })).toHaveProperty('error')
+    expect(mocks.publish).not.toHaveBeenCalled()
+    expect(await saveOperatingDataDraft({ period, data, submit: 'organic_percentage' })).toHaveProperty('success')
+    expect(mocks.publish.mock.calls[0][2].entries[0].values).toMatchObject({ totalFoodSpend: '0', organicSpend: 'keine Angabe', meatSpend: null })
+    expect(await saveOperatingDataDraft({ period, data: { ...data, organicSpend: 'k.A.' } })).toHaveProperty('error')
+  })
+
   it('sends the original period, expected revision and stable request id to one transaction', async () => {
     const result = await saveOperatingDataDraft({ period, data: { ...EMPTY_OPERATING_DATA, foodWasteAmount: '0' }, expectedRevision: 4, requestId: 'stable-token' })
     expect(result).toEqual({ success: true, revision: 5, baselineRevision: 2, modeRevision: 1 })

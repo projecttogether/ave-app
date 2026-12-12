@@ -1,3 +1,4 @@
+import { NO_DATA, numericAmounts } from './fields'
 import { z } from 'zod'
 import { INPUT_FIELDS, validateIndicatorInput, validateAmount } from '@/lib/indicators/validation'
 import { inputPeriodSchema, periodKey, periodState, reportingToday, type InputPeriod } from './periods'
@@ -7,6 +8,7 @@ export const operatingValuesSchema = z.object(Object.fromEntries(INPUT_FIELDS.ma
   z.union([z.string().max(64), z.number(), z.null()]).optional()])))
   .strict().superRefine((values, ctx) => {
     for (const [field, value] of Object.entries(values)) {
+      if (value === NO_DATA) continue
       const issue = validateAmount(value, field, field)
       if (issue) ctx.addIssue({ code: 'custom', path: [field], message: issue.message })
     }
@@ -15,7 +17,7 @@ export type OperatingPatch = Partial<Record<typeof INPUT_FIELDS[number], string 
 export const publicationSchema = z.object({
   subOrganizationId: z.uuid(), year: z.number().int().min(2000).max(2100), requestId: z.uuid(),
   entries: z.array(z.object({ period: inputPeriodSchema, expectedRevision: z.number().int().nonnegative(),
-    values: operatingValuesSchema, coverageConfirmed: z.boolean().default(false) }).strict()).max(13),
+    values: operatingValuesSchema, monthlyDraft: z.boolean().optional(), coverageConfirmed: z.boolean().default(false) }).strict()).max(13),
   expectedModeRevision: z.number().int().nonnegative().optional(),
   expectedPreferenceRevision: z.number().int().nonnegative().optional(),
   baseline: z.object({ amount: z.union([z.string().max(64), z.null()]), date: z.string().nullable(), expectedRevision: z.number().int().nonnegative() }).strict().optional(),
@@ -64,6 +66,6 @@ export function validatePublication(input: Publication, now = new Date()) {
 }
 
 export function checkedOperatingPatch(existing: Record<string, unknown> | undefined, patch: OperatingPatch) {
-  const issues = validateIndicatorInput({ ...existing, ...patch })
+  const issues = validateIndicatorInput({ ...existing, ...numericAmounts(patch) })
   if (issues.length) throw new Error(issues.map(issue => issue.message).join(' '))
 }

@@ -58,6 +58,17 @@ async function allReadPaths() {
 }
 
 describe('operating dataset reads', () => {
+  it('distinguishes unanswered, unavailable and zero in both details and exports', async () => {
+    mocks.rows.mockResolvedValue([row({ totalFoodSpend: '0', meatSpend: null, fishSpend: null, noDataFields: ['meatSpend'] })])
+    const result = await allReadPaths()
+    for (const detail of [result.detail, result.adminDetail]) {
+      expect(detail.rows[0]).toMatchObject({ totalFoodSpend: '0', meatSpend: 'keine Angabe', fishSpend: null })
+    }
+    for (const csv of [result.csv, result.adminCsv]) {
+      expect(parse(csv, { columns: true })[0]).toMatchObject({ 'Gesamteinkauf Lebensmittel': '0', Fleisch: 'keine Angabe', Fisch: '' })
+    }
+  })
+
   it('uses live scores in both details and both exports, including answer changes', async () => {
     for (const [option, expected] of [['Ja', '10'], ['Nein', '0'], [null, null]] as const) {
       mocks.answers.mockResolvedValue(option === null ? [] : [answer({ responseOption: option })])

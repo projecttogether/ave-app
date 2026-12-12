@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { INPUT_FIELDS } from '@/lib/indicators/validation'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -9,7 +10,7 @@ import { ReportingFrequencySelector } from '@/components/dashboard/reporting-fre
 
 let root: Root, container: HTMLDivElement
 const initial = { frequency: 'yearly', revision: 4, source: 'user', suggestion: null, canWrite: true, frozen: false,
-  yearClosed: true, existingPeriods: [], annual: { id: 'annual-record', revision: 7, values: { totalFoodSpend: '1200', organicSpend: null }, confirmed: false } }
+  yearClosed: true, existingPeriods: [], annual: { id: 'annual-record', revision: 7, values: { ...Object.fromEntries(INPUT_FIELDS.map(field => [field, 'keine Angabe'])), totalFoodSpend: '1200' }, confirmed: false } }
 const flush = vi.fn(), changed = vi.fn()
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
@@ -33,12 +34,21 @@ it('requires reviewing saved annual values before confirming the exact revision'
   await click('Jahresdaten prüfen')
   expect(flush).toHaveBeenCalledTimes(1)
   expect(container.textContent).toContain('1200 €')
-  expect(container.textContent).toContain('Unbekannt')
+  expect(container.textContent).toContain('keine Angabe')
+  expect(container.textContent).not.toContain('keine Angabe €')
   expect(actions.confirm).not.toHaveBeenCalled()
   await click('Jahresdaten bestätigen')
   expect(flush).toHaveBeenCalledTimes(2)
   expect(actions.confirm).toHaveBeenCalledWith({ subOrganizationId: 'kitchen', year: 2025, expectedRevision: 4, recordId: 'annual-record', recordRevision: 7 })
   expect(changed).toHaveBeenCalledWith('yearly')
+})
+it('points to the hint when annual amounts are still open', async () => {
+  actions.load.mockResolvedValue({ data: { ...initial, annual: { ...initial.annual, values: { totalFoodSpend: '0', organicSpend: null } } } })
+  await mount()
+  await click('Jahresdaten prüfen')
+  expect(container.textContent).toContain('Offen')
+  expect(container.textContent).toContain('Bitte fülle jedes Feld aus')
+  expect(container.textContent).not.toContain('Jahresdaten bestätigen')
 })
 it('shows the current year in progress without offering early confirmation', async () => {
   actions.load.mockResolvedValue({ data: { ...initial, yearClosed: false } })

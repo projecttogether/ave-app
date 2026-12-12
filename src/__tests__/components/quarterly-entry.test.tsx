@@ -72,9 +72,24 @@ it('keeps the original selection and edits if flushing the draft fails during a 
   expect(container.textContent).toContain('Entwurf konnte nicht gespeichert werden')
   expect(container.querySelector<HTMLInputElement>('input[aria-label^="Gesamteinkauf"]')!.value).toContain('123')
 })
+async function markRemainingUnavailable() {
+  const boxes = container.querySelectorAll<HTMLInputElement>('fieldset:first-child input[id$="-no-data"]')
+  for (const box of [...boxes].slice(1)) await act(async () => box.click())
+}
+
+it('saves an incomplete draft but refuses publication and links to the hint', async () => {
+  await mount(); await enter('0')
+  await click('Entwurf speichern')
+  expect(actions.save).toHaveBeenCalledOnce()
+  await click('Abgeschlossene Perioden veröffentlichen')
+  expect(actions.publish).not.toHaveBeenCalled()
+  expect(container.querySelector('[role=alert] a')?.getAttribute('href')).toBe('#2025:quarter:1-hint')
+})
+
 it('retries publication with the same request token after a lost response', async () => {
   await mount(); await enter('1000')
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
+  await markRemainingUnavailable()
+  await act(async () => container.querySelector<HTMLInputElement>('input[name="coverage"]')!.click())
   actions.publish.mockRejectedValueOnce(new Error('Verbindung unterbrochen'))
   await click('Abgeschlossene Perioden veröffentlichen'); await click('Abgeschlossene Perioden veröffentlichen')
   expect(actions.publish).toHaveBeenCalledTimes(2)
@@ -120,17 +135,17 @@ it.each(['batch', 'year'])('publishes a reviewed %s correction away from quarter
   actions.publish.mockImplementation(async () => { published = true; return { data: { revisions: {}, modeRevision: 2, preferenceRevision: 2, baselineRevision: 0 } } })
   await mount()
   expect(container.querySelector('fieldset')!.disabled).toBe(false)
-  await enter('1000'); await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+  await enter('1000'); await markRemainingUnavailable(); await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
   expect(actions.save).toHaveBeenCalledTimes(1)
   await click('Vorher/Nachher-Vorschau erstellen')
-  expect(actions.preview).toHaveBeenCalledWith(expect.objectContaining({ entries: [expect.objectContaining({ values: { totalFoodSpend: '1000' } })] }), 'legacy')
+  expect(actions.preview).toHaveBeenCalledWith(expect.objectContaining({ entries: [expect.objectContaining({ values: expect.objectContaining({ totalFoodSpend: '1000', meatSpend: 'keine Angabe' }) })] }), 'legacy')
   await act(async () => {
     const label = [...container.querySelectorAll('label')].find(label => label.textContent?.includes('Grund der Korrektur'))!
     const input = label.querySelector('input')!
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Geprüfte Umstellung auf den gewählten Rhythmus.')
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
-  await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click())
+  await act(async () => container.querySelector<HTMLInputElement>('input[name="conversion"]')!.click())
   await click('Geprüfte Jahreskorrektur veröffentlichen')
   expect(actions.publish).toHaveBeenCalledWith(expect.objectContaining({ workflow: 'conversion', conversion: expect.objectContaining({ mode: 'legacy', frequency: workflow === 'year' ? 'yearly' : 'monthly', confirmed: true }) }))
   await act(async () => { await vi.advanceTimersByTimeAsync(1000) })

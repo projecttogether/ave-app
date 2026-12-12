@@ -13,7 +13,9 @@ import { periodKey, periodLabel, periodState, reportingToday } from '@/lib/opera
 import type { EntryDraft, Publication } from '@/lib/operating-data/publication'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { CurrencyInput } from '@/components/ui/currency-input'
+import { AmountInput } from './amount-entry'
+import { AmountEntryHint } from './amount-entry-hint'
+import { missingAmount } from '@/lib/operating-data/fields'
 import { NumberInput } from '@/components/ui/number-input'
 
 type Selection = Parameters<typeof loadQuarterlyEntry>[0]
@@ -35,6 +37,7 @@ export function QuarterlyEntry() {
   const [draft, setDraft] = useState<EntryDraft | null>(null)
   const [status, setStatus] = useState('Daten werden geladen …')
   const [error, setError] = useState('')
+  const [missingId, setMissingId] = useState('')
   const [busy, setBusy] = useState(false)
   const [reason, setReason] = useState('')
   const [preview, setPreview] = useState<Exclude<Awaited<ReturnType<typeof previewPeriodConversion>>['data'], undefined> | null>(null)
@@ -70,7 +73,7 @@ export function QuarterlyEntry() {
       const result = unwrapOperatingResult(await loadQuarterlyEntry(next))
       if (generation !== loadGeneration.current || !alive.current) return
       current.current = { selection: next, draft: result.draft, revision: result.draftRevision, saved: JSON.stringify(result.draft) }
-      setSelection(next); setLoaded(result); setDraft(result.draft)
+      setMissingId(''); setSelection(next); setLoaded(result); setDraft(result.draft)
       window.history.replaceState(window.history.state, '', selectionHref(next))
       setStatus(result.draftRevision ? 'Gespeicherten Entwurf geladen. Veröffentlichte Werte werden beim Speichern auf Änderungen geprüft.' : 'Gespeicherte Betriebsdaten geladen.')
     } catch (e) { if (generation === loadGeneration.current) {
@@ -122,7 +125,7 @@ export function QuarterlyEntry() {
   useEffect(() => {
     const guardNavigation = (event: MouseEvent) => {
       const anchor = event.target instanceof Element ? event.target.closest('a[href]') as HTMLAnchorElement | null : null
-      if (!anchor || anchor.target === '_blank' || anchor.hasAttribute('download') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      if (!anchor || anchor.getAttribute('href')?.startsWith('#') || anchor.target === '_blank' || anchor.hasAttribute('download') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
       const snapshot = current.current
       if (!snapshot || snapshot.saved === JSON.stringify(snapshot.draft)) return
       event.preventDefault(); event.stopPropagation()
@@ -135,6 +138,7 @@ export function QuarterlyEntry() {
 
   function change(next: EntryDraft) {
     if (!current.current || busy) return
+    setMissingId('')
     current.current.draft = next
     setDraft(next); setStatus('Ungespeicherter Entwurf'); setError(''); setPreview(null); setConversionConfirmed(false)
   }
@@ -155,10 +159,19 @@ export function QuarterlyEntry() {
 
   async function publish() {
     if (!selection || !draft || !loaded) return
+    const input: Publication = { ...request(), requestId: '' }
+    for (const entry of input.entries.length ? input.entries : draft.entries.slice(0, 1)) {
+      const field = missingAmount(entry.values)
+      if (field) {
+        const id = periodKey(entry.period) + '-' + field
+        setMissingId(id)
+        document.getElementById(id)?.focus()
+        return
+      }
+    }
     setBusy(true); setError('')
     try {
       await saveDraft()
-      const input: Publication = { ...request(), requestId: '' }
       if (preview) {
         if (!conversionConfirmed || reason.trim().length < 10) throw new Error('Bitte die vollständige Jahreskorrektur bestätigen und begründen.')
         input.workflow = 'conversion'
@@ -199,7 +212,7 @@ export function QuarterlyEntry() {
       const fresh = unwrapOperatingResult(await loadQuarterlyEntry(selection))
       setLoaded(fresh)
       current.current = { selection, draft: fresh.saved, revision: fresh.draftRevision, saved: JSON.stringify(fresh.draft) }
-      setDraft(fresh.saved); setPreview(null); setConversionConfirmed(false)
+      setMissingId(''); setDraft(fresh.saved); setPreview(null); setConversionConfirmed(false)
       await saveDraft()
     } catch (e) { setError(e instanceof Error ? e.message : 'Laden fehlgeschlagen.') }
     finally { setBusy(false) }
@@ -234,12 +247,16 @@ export function QuarterlyEntry() {
       {draft.entries.map((entry, index) => <fieldset key={periodKey(entry.period)} disabled={readOnly || periodState(entry.period) === 'future'} className="min-w-0 rounded-lg border p-4 space-y-3">
         <legend className="px-2 font-semibold">{periodLabel(entry.period)}</legend>
         {periodState(entry.period) !== 'closed' && <p className="text-sm text-amber-800">{entry.period.kind === 'year' ? 'Jahr läuft. Eine veröffentlichte Korrektur gilt als Zwischenstand. Die Jahresdaten können erst nach Jahresende bestätigt werden.' : 'Dieser Zeitraum ist noch nicht abgeschlossen. Werte bleiben als Entwurf gespeichert.'}</p>}
-        <p className="text-xs text-muted-foreground">Nur Beträge dieses Zeitraums. Leer bedeutet unbekannt; 0 bedeutet gemessener Nullwert.</p>
-        {INPUT_FIELDS.map(field => <label key={field} className="block text-sm space-y-1"><span>{INPUT_LABELS[field]}{field === 'foodWasteAmount' ? ' (kg)' : ' (€)'}</span>
-          {field === 'foodWasteAmount' ? <NumberInput aria-label={`${INPUT_LABELS[field]} ${periodLabel(entry.period)}`} value={entry.values[field] ?? ''} onValueChange={(v, source) => { if (source.source === 'event') edit(index, field, v.value) }} />
-            : <CurrencyInput aria-label={`${INPUT_LABELS[field]} ${periodLabel(entry.period)}`} value={entry.values[field] ?? ''} onValueChange={(v, source) => { if (source.source === 'event') edit(index, field, v.value) }} />}
-        </label>)}
-        {entry.period.kind === 'quarter' && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={entry.coverageConfirmed} onChange={e => change({ ...draft, entries: draft.entries.map((item, i) => i === index ? { ...item, coverageConfirmed: e.target.checked } : item) })} /><span>Die eingetragenen Beträge umfassen dieses vollständige Quartal und sind keine kumulierten Jahreswerte.</span></label>}
+        <AmountEntryHint id={periodKey(entry.period) + '-hint'} />
+        {INPUT_FIELDS.map(field => {
+          const id = periodKey(entry.period) + '-' + field
+          return <div key={field} className="space-y-1 text-sm">
+            <label htmlFor={id}>{INPUT_LABELS[field]}{field === 'foodWasteAmount' ? ' (kg)' : ' (€)'}</label>
+            <AmountInput id={id} field={field} value={entry.values[field]} label={INPUT_LABELS[field] + ' ' + periodLabel(entry.period)}
+              edit={(key, value) => edit(index, key, value)} description={periodKey(entry.period) + '-hint'} invalid={missingId === id} />
+          </div>
+        })}
+        {entry.period.kind === 'quarter' && <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="coverage" checked={entry.coverageConfirmed} onChange={e => change({ ...draft, entries: draft.entries.map((item, i) => i === index ? { ...item, coverageConfirmed: e.target.checked } : item) })} /><span>Die eingetragenen Beträge umfassen dieses vollständige Quartal und sind keine kumulierten Jahreswerte.</span></label>}
       </fieldset>)}
     </div>}
     {draft && loaded && <details className="rounded-lg border p-4"><summary className="cursor-pointer font-medium">Jährlichen Abfall-Basiswert prüfen oder ändern</summary>
@@ -254,7 +271,7 @@ export function QuarterlyEntry() {
         <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr><th>Indikator</th><th>Vorher</th><th>Danach</th><th>Neue Abdeckung</th></tr></thead><tbody>{preview.after.indicators.map(after => <tr key={after.slug}><td>{after.title}</td><td>{preview.before.indicators.find(i => i.slug === after.slug)?.value ?? 'Nicht verfügbar'}</td><td>{after.value ?? 'Nicht verfügbar'}</td><td>{after.coverage.map(c => `${c.reportedMonths}/${c.expectedMonths} Monate`).join(', ')}</td></tr>)}</tbody></table></div>
         <details><summary>Vollständige Eingaben, Rechenwege und Ausschlüsse</summary><pre className="max-h-96 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify({ before: preview.before, after: preview.after }, null, 2)}</pre></details>
         <label className="block text-sm">Grund der Korrektur<Input value={reason} disabled={busy} onChange={e => { setReason(e.target.value); setConversionConfirmed(false) }} /></label>
-        <label className="flex gap-2 text-sm"><input type="checkbox" checked={conversionConfirmed} disabled={busy} onChange={e => setConversionConfirmed(e.target.checked)} /><span>Ich habe alle Perioden und Beträge geprüft. Nicht ersetzte Perioden bleiben nur in der Historie und fehlen anschließend in der aktiven Jahresauswertung.</span></label>
+        <label className="flex gap-2 text-sm"><input type="checkbox" name="conversion" checked={conversionConfirmed} disabled={busy} onChange={e => setConversionConfirmed(e.target.checked)} /><span>Ich habe alle Perioden und Beträge geprüft. Nicht ersetzte Perioden bleiben nur in der Historie und fehlen anschließend in der aktiven Jahresauswertung.</span></label>
       </div>}
     </details>}
     {loaded?.revisions && loaded.revisions.length > 0 && <details className="rounded border p-4"><summary className="cursor-pointer">Letzte Änderungen und ursprüngliche Werte (bis zu 50 Einträge)</summary>

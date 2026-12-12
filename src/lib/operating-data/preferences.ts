@@ -46,6 +46,6 @@ export function getOperatingTasks(year: number, frequency: ReportingFrequency | 
       if (state === 'closed' && annualIsConfirmed(row, confirmation)) return []
       return [{ period, state: state === 'open' ? 'in_progress' : 'due', reason: row ? 'annual_review' : 'missing_data' }]
     }
-    return row ? [] : [{ period, state: 'due', reason: 'missing_data' }]
+    return row && !row.monthlyDraft ? [] : [{ period, state: 'due', reason: 'missing_data' }]
   })
 }

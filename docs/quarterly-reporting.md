@@ -8,7 +8,7 @@ Each kitchen chooses monthly, quarterly, or yearly entry for each reporting year
 
 | Choice | Open operating-data tasks | Completion |
 | --- | --- | --- |
-| Monthly | One task per missing completed calendar month | A published, nonempty monthly record. Explicit zero counts. |
+| Monthly | One task per missing completed calendar month | Submit the month with every amount answered. A partial indicator submission keeps the task open. |
 | Quarterly | One task per missing completed calendar quarter | A published native quarter with confirmed coverage. Private drafts do not count. |
 | Yearly | One current-year task marked `Jahr läuft`, then `Fällig` after year-end | Review and explicitly confirm the saved annual record after year-end. |
 
@@ -21,6 +21,14 @@ Frequency changes first flush pending edits. Monthly/yearly changes preview exis
 Preference revisions protect against stale tabs, imports and draft publication. Permissions, frozen years and shared publication locks also apply to frequency changes and annual confirmation. Failed draft saves retain the previous selection. A stale quarterly draft can be replaced through the explicit published-values reload action after reviewing any unsaved values.
 
 Migration `0039_operating_reporting_preferences` adds metadata without changing numerical inputs or archived reports. It infers homogeneous monthly/annual records and explicit quarterly storage mode. Mixed monthly/annual data and blank years remain unconfigured. Closed historical annual records receive a completion marker attributed to the legacy migration. Current-year annual records require confirmation after year-end. Repeated startup does not repeat the backfill. Keep this migration and its metadata; dropping it would lose user choices and confirmation history.
+
+## Amount entry
+
+Each period amount accepts a number (including 0) or the explicit answer `keine Angabe`. An empty field is unanswered. The one-time food-waste baseline and measurement date remain optional kitchen settings. The existing checks on totals, certified amounts and positive baselines still apply.
+
+The operating form requires all 16 answers on submission. An indicator form checks only its displayed fields. Monthly and annual edits still autosave to the shared record and remain available to reports. A monthly edit reopens its task until someone submits with all answers present. Annual confirmation and quarterly publication check all amounts for each submitted period. Private quarterly drafts can still be incomplete.
+
+Migration `0044_operating_no_data` adds `indicator_data.no_data_fields` and `monthly_draft`. The array lists the fields explicitly marked unavailable. Their numeric columns remain NULL for calculations. Existing blanks and historical task status are preserved. Dataset details and exports show `keine Angabe` for marked fields.
 
 ## Data contract
 
@@ -51,7 +59,7 @@ Download the v2 template from `/api/indicator-template`; **CSV für Wiederimport
 
 V2 adds `format_version=2`, `period_kind`, `period_index`, `revision`, and `coverage_confirmed`. Native quarters require `coverage_confirmed=true`. Unknown/system columns, unsupported formats, malformed CSV, duplicate periods, future periods and invalid numbers are rejected. Values with a decimal comma are invalid in CSV; use a decimal point without grouping.
 
-Blank or omitted numeric cells preserve existing values. `__CLEAR__` explicitly clears a field. 0 stays zero. Certified/total relationships are checked against the merged stored row, including partial updates. Values equal to the stored amount are not changes: the preview and the import skip them, and periods without changes are only counted. A reimported export therefore writes only the edited cells, including for frozen years whose rows are unchanged. The server preview shows every changed cell’s old and new value and lists every rejected line with its line number. A successful import writes one `data.csv_import` audit record per organization. The preview’s actor-bound signature expires after 30 minutes. The whole file commits atomically using the exact preview and its expected revisions; scope, freezing and versions are rechecked during publication. Limits are 750 KB and 1,000 nonempty records. CSV cannot perform an implicit reporting-mode conversion.
+Blank or omitted numeric cells preserve existing values. `__CLEAR__` clears a field and its marker. `keine Angabe` marks an amount as unavailable. 0 stays zero. Certified/total relationships are checked against the merged stored row, including partial updates. Values equal to the stored amount are not changes: the preview and the import skip them, and periods without changes are only counted. A reimported export therefore writes only the edited cells, including for frozen years whose rows are unchanged. The server preview shows every changed cell’s old and new value and lists every rejected line with its line number. A successful import writes one `data.csv_import` audit record per organization. The preview’s actor-bound signature expires after 30 minutes. The whole file commits atomically using the exact preview and its expected revisions; scope, freezing and versions are rechecked during publication. Limits are 750 KB and 1,000 nonempty records. CSV cannot perform an implicit reporting-mode conversion.
 
 ## Migration and release
 

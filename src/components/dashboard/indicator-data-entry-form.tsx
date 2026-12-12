@@ -5,21 +5,20 @@ import { useRouter } from 'next/navigation'
 import { ReportingFrequencySelector } from './reporting-frequency-selector'
 import { operatingEntryHref } from '@/lib/operating-data/entry-selection'
 import { reportingToday } from '@/lib/operating-data/periods'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
+import { AmountForm, AmountInput } from './amount-entry'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
-import { useToast } from '@/components/ui/use-toast'
 import { useOperatingDataEditor } from '@/hooks/use-operating-data-editor'
 import { OperatingSaveFailures } from './operating-save-failures'
 import type { SourceInfo } from 'react-number-format'
 import type { OperatingDataFields as IndicatorDataFields } from '@/lib/operating-data/fields'
-import { Loader2, CheckCircle2, Lock, Save, HelpCircle } from 'lucide-react'
-import { CurrencyInput } from '@/components/ui/currency-input'
+import { Loader2, Lock, HelpCircle } from 'lucide-react'
 import { NumberInput } from '@/components/ui/number-input'
 import { AmountEntryHint } from '@/components/dashboard/amount-entry-hint'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { amountFields } from '@/lib/operating-data/fields'
 import { INDICATOR_CONFIG } from '@/lib/indicators/config'
 import { getUserSubOrganizations } from '@/app/actions/sub-organizations'
 import { getAllowedReportingMonths, getAllowedReportingYears, isFutureReportingPeriod, toDateInputValue } from '@/lib/reporting-period'
@@ -47,7 +46,6 @@ interface IndicatorDataEntryFormProps {
 
 export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: IndicatorDataEntryFormProps) {
     const router = useRouter()
-    const { toast } = useToast()
     const config = INDICATOR_CONFIG[slug]
 
     // Form selection state
@@ -90,16 +88,7 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
         loadSubOrgs()
     }, [currentSubOrgId])
 
-    const targetFields = useMemo(() => {
-        const fields = new Set<string>()
-        if (config?.column) fields.add(config.column)
-        if (config?.spendColumn) fields.add(config.spendColumn)
-        if (config?.spendColumns) config.spendColumns.forEach((c: any) => fields.add(c))
-        if (slug === 'total_spend' || slug === 'plant_based_percentage' || slug === 'organic_percentage' || slug === 'fair_trade_percentage') {
-            fields.add('totalFoodSpend')
-        }
-        return fields
-    }, [config, slug])
+    const targetFields = new Set(amountFields(slug))
     const allowedYears = getAllowedReportingYears(entryMode)
     const allowedMonths = getAllowedReportingMonths(year)
     const futurePeriod = isFutureReportingPeriod(year, entryMode === 'yearly' ? 0 : month)
@@ -126,9 +115,6 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
     const formData = editing.data
     const yearFrozen = editing.frozen
     const isLoadingData = editing.loading
-    const isSaving = editing.current?.saving ?? false
-    const lastSaved = editing.current?.lastSaved
-    const hasUnsavedChanges = editing.current?.dirty ?? false
     const viewOnly = editing.current?.canWrite === false
     const readOnly = switching || isLoadingData || yearFrozen || viewOnly || futurePeriod || Boolean(editing.current?.quarterly) || editing.current?.canEditFrequency === false
 
@@ -147,15 +133,6 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
 
     const handleTextChange = (field: keyof IndicatorDataFields, value: string) => {
         editing.edit(field, value)
-    }
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault()
-        if (!selectedSubOrg) {
-            toast({ title: "Bitte Organisation wählen", variant: "destructive" })
-            return
-        }
-        await editing.save()
     }
 
     const needsPlantBased = targetFields.has('meatSpend') || targetFields.has('fishSpend') || targetFields.has('dairySpend') || targetFields.has('eggSpend')
@@ -261,7 +238,7 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
                     <p className="text-sm text-muted-foreground">Lade Daten...</p>
                 </div>
             ) : (
-                <form onSubmit={handleSubmit} className="space-y-6">
+                <AmountForm key={editing.current?.key} editor={editing} scope={slug} readOnly={readOnly}>
                     {yearFrozen && (
                         <div className="flex items-center gap-3 p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 dark:bg-red-950 dark:border-red-800 dark:text-red-200">
                             <Lock className="h-5 w-5 shrink-0" />
@@ -296,12 +273,7 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
                                             Gesamteinkauf Lebensmittel (€)
                                             <HintBox text="Gib hier Deine absoluten Gesamtausgaben für Lebensmittel (ohne Getränke und Non-Food-Artikel) im gewählten Zeitraum an." />
                                         </FieldLabel>
-                                        <CurrencyInput
-                                            id="totalFoodSpend"
-                                            value={formData.totalFoodSpend}
-                                            onValueChange={(vals, source) => handleNumberChange('totalFoodSpend', vals.value, source)}
-                                            aria-describedby="indicator-entry-total-spend-hint indicator-entry-total-spend-description"
-                                        />
+                                        <AmountInput field="totalFoodSpend" value={formData.totalFoodSpend} edit={editing.edit} description="indicator-entry-total-spend-hint indicator-entry-total-spend-description" />
                                         <FieldDescription id="indicator-entry-total-spend-description">Wird für alle %-Berechnungen benötigt.</FieldDescription>
                                     </Field>
                                 </CardContent>
@@ -322,23 +294,23 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
                                             <FieldGroup className="grid md:grid-cols-2 gap-4">
                                                 <Field>
                                                     <FieldLabel htmlFor="meatSpend">Fleisch (€)</FieldLabel>
-                                                    <CurrencyInput id="meatSpend" value={formData.meatSpend} onValueChange={(vals, source) => handleNumberChange('meatSpend', vals.value, source)} aria-describedby="indicator-entry-plant-based-hint" />
+                                                    <AmountInput field="meatSpend" value={formData.meatSpend} edit={editing.edit} description="indicator-entry-plant-based-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="fishSpend">Fisch (€)</FieldLabel>
-                                                    <CurrencyInput id="fishSpend" value={formData.fishSpend} onValueChange={(vals, source) => handleNumberChange('fishSpend', vals.value, source)} aria-describedby="indicator-entry-plant-based-hint" />
+                                                    <AmountInput field="fishSpend" value={formData.fishSpend} edit={editing.edit} description="indicator-entry-plant-based-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="dairySpend">Molkereiprodukte (€)</FieldLabel>
-                                                    <CurrencyInput id="dairySpend" value={formData.dairySpend} onValueChange={(vals, source) => handleNumberChange('dairySpend', vals.value, source)} aria-describedby="indicator-entry-plant-based-hint" />
+                                                    <AmountInput field="dairySpend" value={formData.dairySpend} edit={editing.edit} description="indicator-entry-plant-based-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="eggSpend">Eier (€)</FieldLabel>
-                                                    <CurrencyInput id="eggSpend" value={formData.eggSpend} onValueChange={(vals, source) => handleNumberChange('eggSpend', vals.value, source)} aria-describedby="indicator-entry-plant-based-hint" />
+                                                    <AmountInput field="eggSpend" value={formData.eggSpend} edit={editing.edit} description="indicator-entry-plant-based-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="mixedProductSpend">Mischprodukte (€)</FieldLabel>
-                                                    <CurrencyInput id="mixedProductSpend" value={formData.mixedProductSpend} onValueChange={(vals, source) => handleNumberChange('mixedProductSpend', vals.value, source)} aria-describedby="indicator-entry-plant-based-hint" />
+                                                    <AmountInput field="mixedProductSpend" value={formData.mixedProductSpend} edit={editing.edit} description="indicator-entry-plant-based-hint" />
                                                 </Field>
                                             </FieldGroup>
                                         </FieldSet>
@@ -351,7 +323,7 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
                                             <FieldGroup>
                                                 <Field>
                                                     <FieldLabel htmlFor="organicSpend">Bio-Einkauf (€)</FieldLabel>
-                                                    <CurrencyInput id="organicSpend" value={formData.organicSpend} onValueChange={(vals, source) => handleNumberChange('organicSpend', vals.value, source)} aria-describedby="indicator-entry-organic-hint" />
+                                                    <AmountInput field="organicSpend" value={formData.organicSpend} edit={editing.edit} description="indicator-entry-organic-hint" />
                                                 </Field>
                                             </FieldGroup>
                                         </FieldSet>
@@ -364,35 +336,35 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
                                             <FieldGroup className="grid md:grid-cols-2 gap-4 border p-4 rounded-md">
                                                 <Field>
                                                     <FieldLabel htmlFor="coffeeSpend">Gesamteinkauf Kaffee (€)</FieldLabel>
-                                                    <CurrencyInput id="coffeeSpend" value={formData.coffeeSpend} onValueChange={(vals, source) => handleNumberChange('coffeeSpend', vals.value, source)} aria-describedby="indicator-entry-fair-trade-hint" />
+                                                    <AmountInput field="coffeeSpend" value={formData.coffeeSpend} edit={editing.edit} description="indicator-entry-fair-trade-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="fairTradeCoffeeSpend">Fair Trade Kaffee (€)</FieldLabel>
-                                                    <CurrencyInput id="fairTradeCoffeeSpend" value={formData.fairTradeCoffeeSpend} onValueChange={(vals, source) => handleNumberChange('fairTradeCoffeeSpend', vals.value, source)} aria-describedby="indicator-entry-fair-trade-hint" />
+                                                    <AmountInput field="fairTradeCoffeeSpend" value={formData.fairTradeCoffeeSpend} edit={editing.edit} description="indicator-entry-fair-trade-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="cocoaSpend">Gesamteinkauf Kakao (€)</FieldLabel>
-                                                    <CurrencyInput id="cocoaSpend" value={formData.cocoaSpend} onValueChange={(vals, source) => handleNumberChange('cocoaSpend', vals.value, source)} aria-describedby="indicator-entry-fair-trade-hint" />
+                                                    <AmountInput field="cocoaSpend" value={formData.cocoaSpend} edit={editing.edit} description="indicator-entry-fair-trade-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="fairTradeCocoaSpend">Fair Trade Kakao (€)</FieldLabel>
-                                                    <CurrencyInput id="fairTradeCocoaSpend" value={formData.fairTradeCocoaSpend} onValueChange={(vals, source) => handleNumberChange('fairTradeCocoaSpend', vals.value, source)} aria-describedby="indicator-entry-fair-trade-hint" />
+                                                    <AmountInput field="fairTradeCocoaSpend" value={formData.fairTradeCocoaSpend} edit={editing.edit} description="indicator-entry-fair-trade-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="cocoaMixedSpend">Gesamteinkauf Kakao-Mischprodukte (€)</FieldLabel>
-                                                    <CurrencyInput id="cocoaMixedSpend" value={formData.cocoaMixedSpend} onValueChange={(vals, source) => handleNumberChange('cocoaMixedSpend', vals.value, source)} aria-describedby="indicator-entry-fair-trade-hint" />
+                                                    <AmountInput field="cocoaMixedSpend" value={formData.cocoaMixedSpend} edit={editing.edit} description="indicator-entry-fair-trade-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="fairTradeCocoaMixedSpend">Fair Trade Kakao-Mischprodukte (€)</FieldLabel>
-                                                    <CurrencyInput id="fairTradeCocoaMixedSpend" value={formData.fairTradeCocoaMixedSpend} onValueChange={(vals, source) => handleNumberChange('fairTradeCocoaMixedSpend', vals.value, source)} aria-describedby="indicator-entry-fair-trade-hint" />
+                                                    <AmountInput field="fairTradeCocoaMixedSpend" value={formData.fairTradeCocoaMixedSpend} edit={editing.edit} description="indicator-entry-fair-trade-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="bananasSpend">Gesamteinkauf Bananen (€)</FieldLabel>
-                                                    <CurrencyInput id="bananasSpend" value={formData.bananasSpend} onValueChange={(vals, source) => handleNumberChange('bananasSpend', vals.value, source)} aria-describedby="indicator-entry-fair-trade-hint" />
+                                                    <AmountInput field="bananasSpend" value={formData.bananasSpend} edit={editing.edit} description="indicator-entry-fair-trade-hint" />
                                                 </Field>
                                                 <Field>
                                                     <FieldLabel htmlFor="fairTradeBananasSpend">Fair Trade Bananen (€)</FieldLabel>
-                                                    <CurrencyInput id="fairTradeBananasSpend" value={formData.fairTradeBananasSpend} onValueChange={(vals, source) => handleNumberChange('fairTradeBananasSpend', vals.value, source)} aria-describedby="indicator-entry-fair-trade-hint" />
+                                                    <AmountInput field="fairTradeBananasSpend" value={formData.fairTradeBananasSpend} edit={editing.edit} description="indicator-entry-fair-trade-hint" />
                                                 </Field>
                                             </FieldGroup>
                                         </FieldSet>
@@ -409,7 +381,7 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
                                                         <p className="text-xs text-muted-foreground">Diese Werte gelten für den gesamten Betrieb und müssen nur einmalig eingegeben werden.</p>
                                                     </div>
                                                     <Field>
-                                                        <FieldLabel htmlFor="foodWasteBaseDate">Datum der Ersterhebung</FieldLabel>
+                                                        <FieldLabel htmlFor="foodWasteBaseDate">Datum der Ersterhebung (optional)</FieldLabel>
                                                         <input 
                                                             type="date" 
                                                             id="foodWasteBaseDate" 
@@ -420,15 +392,15 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
                                                         />
                                                     </Field>
                                                     <Field>
-                                                        <FieldLabel htmlFor="foodWasteBaseAmount">Erfasste Abfallmenge (kg/Jahr)</FieldLabel>
-                                                        <NumberInput id="foodWasteBaseAmount" value={formData.foodWasteBaseAmount} onValueChange={(vals, source) => handleNumberChange('foodWasteBaseAmount', vals.value, source)} aria-describedby="indicator-entry-food-waste-hint" suffix=" kg" />
+                                                        <FieldLabel htmlFor="foodWasteBaseAmount">Erfasste Abfallmenge (kg/Jahr, optional)</FieldLabel>
+                                                        <NumberInput id="foodWasteBaseAmount" value={formData.foodWasteBaseAmount} onValueChange={(vals, source) => handleNumberChange('foodWasteBaseAmount', vals.value, source)} suffix=" kg" />
                                                     </Field>
                                                 </FieldGroup>
 
                                                 <FieldGroup className="grid md:grid-cols-1 gap-4">
                                                     <Field>
                                                         <FieldLabel htmlFor="foodWasteAmount">Erfasste Abfallmenge im aktuellen Berichtsjahr/-monat (kg)</FieldLabel>
-                                                        <NumberInput id="foodWasteAmount" value={formData.foodWasteAmount} onValueChange={(vals, source) => handleNumberChange('foodWasteAmount', vals.value, source)} aria-describedby="indicator-entry-food-waste-hint" suffix=" kg" />
+                                                        <AmountInput field="foodWasteAmount" value={formData.foodWasteAmount} edit={editing.edit} description="indicator-entry-food-waste-hint" />
                                                     </Field>
                                                 </FieldGroup>
                                             </div>
@@ -440,32 +412,7 @@ export function IndicatorDataEntryForm({ slug, currentSubOrgId, currentYear }: I
                         )}
                     </fieldset>
 
-                    <div className="flex flex-wrap items-center justify-end gap-3">
-                        <p className="w-full text-sm text-muted-foreground sm:mr-auto sm:w-auto">
-                            Auch unvollständige Eingaben werden gespeichert.
-                        </p>
-                        {isSaving && (
-                            <span className="flex items-center gap-2 text-sm text-muted-foreground">
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                                Speichern...
-                            </span>
-                        )}
-                        {!isSaving && lastSaved && !hasUnsavedChanges && (
-                            <span className="flex items-center gap-2 text-sm text-green-600 dark:text-green-400">
-                                <CheckCircle2 className="h-4 w-4" />
-                                Eingaben gespeichert
-                            </span>
-                        )}
-                        <Button type="submit" disabled={isSaving || readOnly}>
-                            {isSaving ? (
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            ) : (
-                                <Save className="mr-2 h-4 w-4" />
-                            )}
-                            Jetzt speichern
-                        </Button>
-                    </div>
-                </form>
+                </AmountForm>
             )}
         </div>
     )

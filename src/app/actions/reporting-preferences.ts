@@ -12,7 +12,7 @@ import { operatingEntryHref } from '@/lib/operating-data/entry-selection'
 import { hasOperatingValues } from '@/lib/operating-data/coverage'
 import { checkPreferenceRevision, lockReportingPreference, preferenceWhere, writeReportingPreference } from '@/lib/operating-data/preference-store'
 import { operatingResult } from '@/lib/operating-data/result'
-import { INPUT_FIELDS } from '@/lib/indicators/validation'
+import { operatingAnswers, missingAmount, MISSING_AMOUNT } from '@/lib/operating-data/fields'
 import { REPORTING_START_YEAR } from '@/lib/reporting-period'
 import { canEnterData } from '@/lib/access/data-entry'
 
@@ -42,7 +42,7 @@ export async function getReportingPreference(input: z.infer<typeof scopeSchema>)
         canWrite, frozen: Boolean(await tx.query.dataFreezes.findFirst({ where: eq(dataFreezes.year, year) })),
         yearClosed: periodState({ kind: 'year', year, index: 1 }) === 'closed',
         existingPeriods: rows.filter(hasOperatingValues).map(recordPeriod),
-        annual: annual ? { id: annual.id, revision: annual.revision, values: Object.fromEntries(INPUT_FIELDS.map(field => [field, annual[field]])), confirmed: annualIsConfirmed(annual, preference) } : null }
+        annual: annual ? { id: annual.id, revision: annual.revision, values: operatingAnswers(annual), confirmed: annualIsConfirmed(annual, preference) } : null }
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' })
   })
 }
@@ -91,6 +91,7 @@ export async function confirmAnnualReporting(input: { subOrganizationId: string;
       const row = await tx.query.indicatorData.findFirst({ where: and(eq(indicatorData.id, request.recordId), eq(indicatorData.subOrganizationId, kitchen.id), eq(indicatorData.reportingYear, request.year), eq(indicatorData.periodKind, 'year'), isNull(indicatorData.supersededAt)) })
       if (!row || !hasOperatingValues(row) || row.revision !== request.recordRevision) throw new Error('Die Jahresdaten wurden geändert oder sind leer. Bitte erneut prüfen.')
       if (annualIsConfirmed(row, preference)) return { revision: preference.revision }
+      if (missingAmount(operatingAnswers(row))) throw new Error(MISSING_AMOUNT)
       await checkPreferenceRevision(tx, kitchen.id, request.year, request.expectedRevision)
       await tx.execute(sql`SELECT set_config('app.operating_reason', 'Jahresdaten bestätigt', true)`)
       const [saved] = await tx.update(operatingReportingPreferences).set({ annualRecordId: row.id, annualRecordRevision: row.revision,

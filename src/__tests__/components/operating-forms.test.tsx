@@ -98,6 +98,43 @@ for (const form of ['general', 'indicator'] as const) {
         : <IndicatorDataEntryForm slug="food_waste" currentSubOrgId="kitchen" currentYear={2025} />))
     }
 
+    it('saves blanks as a draft but points to the first unanswered amount on submit', async () => {
+      await mount()
+      expect(container.textContent).toContain('Bitte fülle jedes Feld aus: Trage 0 ein')
+      expect(container.textContent).toContain('Wähle „keine Angabe“, wenn dir die Daten nicht vorliegen.')
+      await enter('foodWasteAmount', '')
+      await click('Einreichen')
+      expect(actions.save).not.toHaveBeenCalled()
+      const first = form === 'general' ? 'totalFoodSpend' : 'foodWasteAmount'
+      expect(document.activeElement?.id).toBe(first)
+      const hint = container.querySelector('[role="alert"] a')!.getAttribute('href')!
+      expect(container.querySelector(hint)?.textContent).toContain('Bitte fülle jedes Feld aus')
+      await click('Zwischenspeichern')
+      expect(actions.save.mock.calls[0][0].data.foodWasteAmount).toBe('')
+      expect(actions.save.mock.calls[0][0].submit).toBeUndefined()
+    })
+
+    it('distinguishes no data from zero and submits only the displayed period amounts', async () => {
+      actions.load.mockResolvedValue({ frozen: false, data: { ...EMPTY_OPERATING_DATA, foodWasteAmount: 'keine Angabe' } })
+      await mount()
+      const box = container.querySelector<HTMLInputElement>('#foodWasteAmount-no-data')!
+      expect(box.checked).toBe(true)
+      expect(container.querySelector('#foodWasteAmount:disabled')).not.toBeNull()
+      await act(async () => box.click())
+      await enter('foodWasteAmount', '0')
+      const boxes = container.querySelectorAll<HTMLInputElement>('input[type=checkbox]')
+      expect(boxes).toHaveLength(form === 'general' ? 16 : 1)
+      for (const other of boxes) if (other !== box) await act(async () => other.click())
+      await act(async () => { await vi.advanceTimersByTimeAsync(2100) })
+      expect(actions.save.mock.calls[0][0].data.foodWasteAmount).toBe('0')
+      await click('Einreichen')
+      expect(actions.save.mock.calls.at(-1)![0]).toMatchObject({
+        submit: form === 'general' ? 'operating' : 'food_waste',
+        data: { foodWasteAmount: '0', totalFoodSpend: form === 'general' ? 'keine Angabe' : '' },
+      })
+      expect(container.querySelector('[role="alert"]')).toBeNull()
+    })
+
     it('switches untouched periods without saving or clearing their loaded values', async () => {
       await mount()
       await click('Jährlich')
@@ -211,6 +248,20 @@ for (const form of ['general', 'indicator'] as const) {
     })
   })
 }
+
+it('checks an autosaved annual indicator without rewriting the reviewed annual revision', async () => {
+  frequency.current = 'yearly'
+  await act(async () => root.render(<IndicatorDataEntryForm slug="food_waste" currentSubOrgId="kitchen" currentYear={2025} />))
+  await click('Eingaben prüfen')
+  expect(container.textContent).toContain('Jahresdaten nach Jahresende oben prüfen und bestätigen')
+  expect(actions.save).not.toHaveBeenCalled()
+  await enter('foodWasteBaseAmount', '900')
+  await click('Eingaben prüfen')
+  expect(actions.save).toHaveBeenCalledOnce()
+  expect(actions.save.mock.calls[0][0]).toMatchObject({
+    baseline: { foodWasteBaseAmount: '900' }, data: undefined, submit: undefined,
+  })
+})
 
 it('opens the exact month supplied by a task link', async () => {
   await act(async () => root.render(<DataEntryForm defaultYear={2025} defaultSubOrgId="kitchen" defaultEntryMode="monthly" defaultMonth={2} />))

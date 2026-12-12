@@ -103,7 +103,7 @@ describe.skipIf(!container && !socket)('complete migration lifecycle on isolated
             const originalRows = (await client.query('SELECT * FROM indicator_data ORDER BY reporting_month')).rows
             const constraints = async () => (await client.query(`SELECT conname, convalidated
                 FROM pg_constraint WHERE conrelid='indicator_data'::regclass AND contype='c'
-                AND conname != 'indicator_period_shape' ORDER BY conname`)).rows
+                AND conname NOT IN ('indicator_period_shape', 'operating_no_data_fields') ORDER BY conname`)).rows
             const originalConstraints = await constraints()
             expect(originalConstraints).toHaveLength(17)
 
@@ -173,7 +173,7 @@ describe.skipIf(!container && !socket)('complete migration lifecycle on isolated
             expect(preferences.find(p => p.sub_organization_id === sites.quarterly)).toMatchObject({ frequency: 'quarterly', source: 'legacy' })
             expect(preferences.find(p => p.sub_organization_id === sites.yearly && p.reporting_year === currentYear - 1)).toMatchObject({ frequency: 'yearly', annual_confirmation_source: 'legacy', annual_record_revision: 1 })
             expect(preferences.find(p => p.sub_organization_id === sites.yearly && p.reporting_year === currentYear)).toMatchObject({ frequency: 'yearly', annual_record_id: null })
-            expect((await client.query('SELECT * FROM indicator_data ORDER BY id')).rows).toEqual(original)
+            expect((await client.query('SELECT * FROM indicator_data ORDER BY id')).rows).toEqual(original.map(row => ({ ...row, no_data_fields: [], monthly_draft: false })))
             await applyMigrations(client, path.resolve('drizzle'))
             expect((await client.query('SELECT * FROM operating_reporting_preferences ORDER BY sub_organization_id,reporting_year')).rows).toEqual(preferences)
         } finally { client.release(); await upgrade.end(); rmSync(directory, { recursive: true, force: true }) }

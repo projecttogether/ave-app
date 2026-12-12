@@ -1,3 +1,5 @@
+import { hasOperatingValues } from './coverage'
+import { NO_DATA, numericAmounts } from './fields'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { db } from '@/lib/db'
 import { indicatorData, operatingReportingModes, operatingMutationReceipts, subOrganizations, dataFreezes } from '@/lib/db/schema'
@@ -55,13 +57,13 @@ export async function publishOperatingTransaction(tx: OperatingTransaction, acto
     const revision = operatingSourceRevision(rows, { amount: kitchen.foodWasteBaseAmount, date: kitchen.foodWasteBaseDate, revision: kitchen.baselineRevision }, mode)
     if (revision !== request.conversion.expectedSourceRevision) throw new OperatingConflict('Die Korrekturvorschau ist veraltet.')
     // Preserve original rows and their numerical contents. All readers use active rows.
-    for (const row of rows.filter(row => INPUT_FIELDS.some(field => row[field] !== null))) {
+    for (const row of rows.filter(hasOperatingValues)) {
       await tx.update(indicatorData).set({ supersededAt: new Date(), updatedBy: actorId }).where(eq(indicatorData.id, row.id))
     }
-    rows = rows.filter(row => INPUT_FIELDS.every(field => row[field] === null))
+    rows = rows.filter(row => !hasOperatingValues(row))
     ;[mode] = await tx.update(operatingReportingModes).set({ mode: request.conversion.mode }).where(whereMode).returning()
   } else if (request.workflow === 'quarter' && mode.mode !== 'quarterly') {
-    if (rows.some(row => INPUT_FIELDS.some(field => row[field] !== null))) throw new OperatingConflict('Für dieses Jahr sind Monats- oder Jahreswerte vorhanden. Eine ausdrückliche Korrektur ist erforderlich.')
+    if (rows.some(hasOperatingValues)) throw new OperatingConflict('Für dieses Jahr sind Monats- oder Jahreswerte vorhanden. Eine ausdrückliche Korrektur ist erforderlich.')
     ;[mode] = await tx.update(operatingReportingModes).set({ mode: 'quarterly' }).where(whereMode).returning()
   }
   const revisions: Record<string, number> = {}
@@ -71,18 +73,21 @@ export async function publishOperatingTransaction(tx: OperatingTransaction, acto
     if (!request.conversion && (existing?.revision ?? 0) !== entry.expectedRevision) throw new OperatingConflict()
     if ((entry.period.kind === 'quarter') !== (mode.mode === 'quarterly')) throw new OperatingConflict('Quartalswerte dürfen nicht mit Monats- oder Jahreswerten vermischt werden.')
     checkedOperatingPatch(existing, entry.values)
-    const values = normalizeIndicatorInput(entry.values)
-    if (INPUT_FIELDS.every(field => (field in values ? values[field] : existing?.[field]) == null)) {
+    const values = normalizeIndicatorInput(numericAmounts(entry.values))
+    const noDataFields = INPUT_FIELDS.filter(field => field in values
+      ? entry.values[field] === NO_DATA : existing?.noDataFields.includes(field))
+    const patch = { ...values, noDataFields, monthlyDraft: entry.period.kind === 'month' ? entry.monthlyDraft : false }
+    if (!hasOperatingValues({ ...existing, ...patch })) {
       // Keep a versioned empty row: deleting its identity would let an old
       // expectedRevision=0 edit resurrect a value after somebody cleared it.
       if (existing) {
-        const [cleared] = await tx.update(indicatorData).set({ ...values, coverageConfirmed: existing.coverageConfirmed,
+        const [cleared] = await tx.update(indicatorData).set({ ...patch, coverageConfirmed: existing.coverageConfirmed,
           updatedBy: actorId, updatedAt: new Date() }).where(eq(indicatorData.id, existing.id)).returning({ revision: indicatorData.revision })
         revisions[key] = cleared.revision
       } else revisions[key] = 0
       continue
     }
-    const payload = { ...values, coverageConfirmed: entry.coverageConfirmed, updatedBy: actorId, updatedAt: new Date() }
+    const payload = { ...patch, coverageConfirmed: entry.coverageConfirmed, updatedBy: actorId, updatedAt: new Date() }
     if (existing) {
       const [saved] = await tx.update(indicatorData).set(payload).where(eq(indicatorData.id, existing.id)).returning({ revision: indicatorData.revision })
       revisions[key] = saved.revision

@@ -16,6 +16,20 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-05-10T12:
 afterEach(() => { vi.useRealTimers() })
 
 describe('operating-data editing', () => {
+  it('retries the same submission but never submits a later draft edit', async () => {
+    const save = vi.fn<OperatingDataAdapter['save']>().mockResolvedValueOnce({ error: 'Offline' }).mockResolvedValue({ success: true })
+    const editor = createOperatingDataEditor({ load: async () => loaded, save })
+    editor.select(a); await tick()
+    await editor.save(operatingPeriodKey(a), 'total_spend')
+    await editor.retry(operatingPeriodKey(a))
+    expect(save.mock.calls[0][0].submit).toBe('total_spend')
+    expect(save.mock.calls[1][0]).toEqual(save.mock.calls[0][0])
+    editor.edit('totalFoodSpend', '0')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(save.mock.calls[2][0].submit).toBeUndefined()
+    expect(save.mock.calls[2][0].requestId).not.toBe(save.mock.calls[0][0].requestId)
+  })
+
   it('flushes A under its own period, ignores its late load for B, and restores A on return', async () => {
     const loadA = deferred<typeof loaded>()
     const loadB = deferred<typeof loaded>()

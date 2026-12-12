@@ -44,7 +44,7 @@ export function useOperatingDataEditor(period: OperatingPeriod | null) {
     edit(field: keyof OperatingDataFields, value: string | number) {
       if (key !== null && editor.getSnapshot().current?.key === key) editor.edit(field, value)
     },
-    save: () => key !== null && editor.getSnapshot().current?.key === key ? editor.flush(key) : Promise.resolve(),
+    save: (submit?: string) => key !== null && editor.getSnapshot().current?.key === key ? editor.save(key, submit) : Promise.resolve(),
     retry: editor.retry,
     saveAndCheck: editor.saveAndCheck,
     reload: editor.reload,

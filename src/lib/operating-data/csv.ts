@@ -1,3 +1,4 @@
+import { NO_DATA } from './fields'
 import { parse } from 'csv-parse/sync'
 import { z } from 'zod'
 import { INPUT_FIELDS, validateAmount, normalizeIndicatorInput } from '@/lib/indicators/validation'
@@ -49,6 +50,7 @@ export function parseOperatingCsv(input: string, now = new Date()): CsvRow[] {
       for (const field of INPUT_FIELDS) {
         const value = row[csvField(field)]
         if (value === undefined || value === '') continue
+        if (value === NO_DATA) { values[field] = NO_DATA; continue }
         if (value === '__CLEAR__') { values[field] = null; continue }
         const issue = validateAmount(value, field, csvField(field))
         if (issue) fail(line, csvField(field), issue.message)
