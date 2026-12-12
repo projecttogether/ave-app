@@ -76,7 +76,8 @@ export async function publishOperatingTransaction(tx: OperatingTransaction, acto
     const values = normalizeIndicatorInput(numericAmounts(entry.values))
     const noDataFields = INPUT_FIELDS.filter(field => field in values
       ? entry.values[field] === NO_DATA : existing?.noDataFields.includes(field))
-    const patch = { ...values, noDataFields, monthlyDraft: entry.period.kind === 'month' ? entry.monthlyDraft : false }
+    const monthlyDraft = request.workflow === 'legacy' && entry.period.kind === 'month' ? entry.monthlyDraft : false
+    const patch = { ...values, noDataFields, monthlyDraft }
     if (!hasOperatingValues({ ...existing, ...patch })) {
       // Keep a versioned empty row: deleting its identity would let an old
       // expectedRevision=0 edit resurrect a value after somebody cleared it.

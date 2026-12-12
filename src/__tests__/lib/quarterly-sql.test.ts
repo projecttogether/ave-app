@@ -270,6 +270,18 @@ describe.skipIf(!container && !socket)('quarterly publication with real PostgreS
     await expect(pool.query('INSERT INTO indicator_data(organization_id,sub_organization_id,reporting_year,reporting_month,total_food_spend) VALUES($1,$2,2025,0,100)', [org, kitchen])).rejects.toThrow('vermischt')
     expect(await active()).toHaveLength(1)
   })
+  it('closes the monthly task when a batch publishes a previously autosaved month', async () => {
+    await choose('monthly')
+    const period = { kind: 'month', year: 2025, index: 1 } as const
+    await publish(request({ workflow: 'legacy', expectedPreferenceRevision: 1,
+      entries: [{ period, expectedRevision: 0, monthlyDraft: true, values: { totalFoodSpend: '0' } }] }))
+    const [draft] = await active()
+    expect(getOperatingTasks(2025, 'monthly', [draft])[0].period).toEqual(period)
+    unwrapOperatingResult(await publishQuarterlyEntry(request({ workflow: 'batch', expectedPreferenceRevision: 1,
+      entries: [{ period, expectedRevision: draft.revision, values: { ...unavailable, totalFoodSpend: '0' } }] })))
+    const [published] = await active()
+    expect(getOperatingTasks(2025, 'monthly', [published]).some(task => task.period.index === 1)).toBe(false)
+  })
   it('rolls back every batch row and the baseline when any row is invalid', async () => {
     const input = request({ workflow: 'batch', entries: [1, 2, 3].map(index => ({ period: { kind: 'month', year: 2025, index }, expectedRevision: 0, values: { totalFoodSpend: '100', organicSpend: index === 3 ? '101' : '20' } })), baseline: { amount: '2400', date: null, expectedRevision: 0 } })
     await expect(publish(input)).rejects.toThrow('übersteigen')
