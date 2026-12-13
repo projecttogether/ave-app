@@ -82,7 +82,7 @@ const nextConfig: NextConfig = {
 };
 
 export default withSentryConfig(nextConfig, {
-  org: "projecttogether",
+  org: process.env.SENTRY_ORG,
   project: "ave-app",
   authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: !process.env.CI,
