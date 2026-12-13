@@ -153,6 +153,7 @@ jobs:
       - name: Build and push the image
         if: steps.built.outputs.exists != 'true'
         env:
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_RELEASE_AUTH_TOKEN }}
         run: |
           tags=(--tag "$IMAGE:sha-$SHA")
@@ -160,6 +161,7 @@ jobs:
           docker buildx create --use --driver docker-container >/dev/null
           docker buildx build . --push "${tags[@]}" \
             --secret id=SENTRY_AUTH_TOKEN,env=SENTRY_AUTH_TOKEN \
+            --build-arg "SENTRY_ORG=$SENTRY_ORG" \
             --build-arg "SOURCE_COMMIT=$SHA" \
             --build-arg "NEXT_PUBLIC_SENTRY_ENVIRONMENT=$SENTRY_ENVIRONMENT" \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \

@@ -81,6 +81,7 @@ jobs:
       - name: Confirm deployment and report to Sentry
         if: steps.deploys.outputs.deploys == 'true'
         env:
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_RELEASE_AUTH_TOKEN }}
           SENTRY_PROJECT: ave-app
           SENTRY_INITIAL_PREVIOUS_COMMIT: d3b34b9c64068122aa4c6622beb3d513c0107231

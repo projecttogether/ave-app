@@ -76,7 +76,7 @@ Required for Magic Link login.
 
 ### Sentry
 
-The SDK reports to [projecttogether / ave-app](https://projecttogether.sentry.io/projects/ave-app/).
+The SDK reports to the Sentry project `ave-app`.
 The public DSN is in `src/lib/sentry-options.ts`. Browser events use `/monitoring`,
 which works with the same-origin CSP. The proxy skips authentication for this
 path but forwards only POST envelopes up to 1 MB for this DSN's org, project,
@@ -88,7 +88,8 @@ breadcrumb collection is disabled to match the application's data policy.
 
 For readable production stack traces, configure the build before deploying:
 
-1. Add `SENTRY_AUTH_TOKEN` as a **Build Variable** with **Runtime Variable** disabled.
+1. Set `SENTRY_ORG` to the organization slug and add `SENTRY_AUTH_TOKEN` as
+   build variables with **Runtime Variable** disabled.
    Use the token from the local, git-ignored `.env.sentry-build-plugin` created by
    the Sentry wizard, or a Sentry organization token with source-map upload access.
 2. Enable **Use Docker Build Secrets** on a BuildKit-enabled server. The Dockerfile

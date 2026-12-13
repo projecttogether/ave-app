@@ -99,6 +99,18 @@ class FakeSentry:
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_release_api_uses_configured_organization(self):
+        with patch.dict(os.environ, {"SENTRY_ORG": "example-org"}):
+            self.assertEqual(
+                reporter.Sentry("test-only").base,
+                "https://de.sentry.io/api/0/organizations/example-org",
+            )
+
+    def test_empty_organization_is_rejected(self):
+        with patch.dict(os.environ, {"SENTRY_ORG": ""}):
+            with self.assertRaisesRegex(RuntimeError, "SENTRY_ORG"):
+                reporter.Sentry("test-only")
+
     def test_deploy_names_fit_the_real_api_limit_for_all_production_repositories(self):
         for repository in (
             "projecttogether/pt-admin-user-management",

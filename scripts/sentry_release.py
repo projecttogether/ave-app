@@ -61,7 +61,10 @@ def wait_for_deployment(urls, commit, *, timeout=1800, interval=15):
 class Sentry:
     def __init__(self, token):
         self.token = token
-        self.base = "https://de.sentry.io/api/0/organizations/projecttogether"
+        org = os.environ["SENTRY_ORG"].strip()
+        if not re.fullmatch(r"[a-z0-9-]+", org):
+            raise RuntimeError("SENTRY_ORG must be an organization slug.")
+        self.base = f"https://de.sentry.io/api/0/organizations/{org}"
 
     def request(self, path, *, method="GET", data=None):
         return request_json(

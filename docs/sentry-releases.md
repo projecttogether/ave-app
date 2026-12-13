@@ -14,10 +14,11 @@ baseline, the repository's first commit, is used only before the first report.
 The probes confirm the web services; they do not establish the release of
 independently deployed background workers.
 
-The repository secret `SENTRY_RELEASE_AUTH_TOKEN` holds a Sentry organization
-token with `org:ci`. The same token covers the four ProjectTogether projects.
-No Coolify API credential is required. The token is supplied only to the
-reporting step of a release, never to pull request code or health probes.
+Set the Actions repository variable `SENTRY_ORG` to the Sentry organization
+slug. The image build and release report both use it with the repository
+secret `SENTRY_RELEASE_AUTH_TOKEN` (scope `org:ci`). The build mounts the
+token for source map uploads. Pull request code and health probes receive
+no token. No Coolify API credential is required.
 Staging builds report their errors to Sentry with the environment `staging`;
 this workflow records no staging deployments.
 

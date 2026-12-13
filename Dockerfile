@@ -33,14 +33,17 @@ ARG NEXT_PUBLIC_SENTRY_ENABLED=true
 # Coolify supplies SOURCE_COMMIT; other builders can pass SENTRY_RELEASE.
 ARG SOURCE_COMMIT
 ARG SENTRY_RELEASE
+ARG SENTRY_ORG
 # Coolify passes all build variables as secrets when Docker Build Secrets is on.
 # It does not add mounts to a RUN instruction that already mounts a secret.
 # Separate environment names preserve ARG defaults when optional secrets are absent.
 RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN,env=SENTRY_AUTH_TOKEN \
     --mount=type=secret,id=SOURCE_COMMIT,env=SENTRY_BUILD_SOURCE_COMMIT \
+    --mount=type=secret,id=SENTRY_ORG,env=SENTRY_BUILD_ORG \
     --mount=type=secret,id=SENTRY_RELEASE,env=SENTRY_BUILD_RELEASE \
     --mount=type=secret,id=NEXT_PUBLIC_SENTRY_ENVIRONMENT,env=SENTRY_BUILD_ENVIRONMENT \
     --mount=type=secret,id=NEXT_PUBLIC_SENTRY_ENABLED,env=SENTRY_BUILD_ENABLED \
+    SENTRY_ORG="${SENTRY_BUILD_ORG:-$SENTRY_ORG}" \
     SENTRY_RELEASE="${SENTRY_BUILD_RELEASE:-${SENTRY_RELEASE:-${SENTRY_BUILD_SOURCE_COMMIT:-$SOURCE_COMMIT}}}" \
     NEXT_PUBLIC_SENTRY_ENVIRONMENT="${SENTRY_BUILD_ENVIRONMENT:-$NEXT_PUBLIC_SENTRY_ENVIRONMENT}" \
     NEXT_PUBLIC_SENTRY_ENABLED="${SENTRY_BUILD_ENABLED:-$NEXT_PUBLIC_SENTRY_ENABLED}" \
