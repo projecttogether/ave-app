@@ -34,7 +34,7 @@
     "@sentry/nextjs": "^11.27.0",
     "@simplewebauthn/browser": "^9.0.1",
     "@simplewebauthn/server": "^9.0.3",
-    "@tanstack/react-table": "^8.21.3",
+    "@tanstack/react-table": "^9.3.5",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
