@@ -52,4 +52,14 @@ describe('logs and Sentry events', () => {
     expect(sent.message).toBe('mail to a****@example.invalid failed')
     expect(stripQueryDetails('plain message')).toBe('plain message')
   })
+  it('removes the query and fragment from page URLs in Sentry stack frames', () => {
+    const frames = [{ filename: 'app:///login?email=alice@example.invalid#token' }, { filename: 'app:///_next/static/chunks/a.js' }]
+    sentryOptions.beforeSend({ exception: { values: [{ stacktrace: { frames } }] } } as never)
+    expect(frames.map(frame => frame.filename)).toEqual(['app:///login', 'app:///_next/static/chunks/a.js'])
+  })
+  it('removes the user agent and the query string from Sentry spans', () => {
+    const attributes = { 'user_agent.original': 'VisitorBrowser/1.0', 'http.target': '/login?email=alice@example.invalid', 'sentry.op': 'http.server' }
+    const sent = sentryOptions.beforeSendSpan({ attributes } as never)
+    expect(sent.attributes).toEqual({ 'http.target': '/login', 'sentry.op': 'http.server' })
+  })
 })

@@ -6,9 +6,8 @@ const tunnel = sentryTunnelTarget(sentryOptions.dsn);
 
 Sentry.init({
   ...sentryOptions,
-  // The /monitoring tunnel is a same-origin rewrite (next.config.ts) that the proxy
-  // checks first, and it forwards request headers to Sentry. Omit credentials so
-  // the session cookie never leaves our domain.
+  // The proxy (src/proxy.ts) answers the same-origin /monitoring tunnel and forwards
+  // only the report. It needs no session, so omit credentials.
   ...(tunnel && { tunnel: sentryTunnelUrl(tunnel) }),
   transportOptions: { fetchOptions: { credentials: "omit" } },
 });

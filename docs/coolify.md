@@ -80,11 +80,17 @@ The SDK reports to the Sentry project `ave-app`.
 The public DSN is in `src/lib/sentry-options.ts`. Browser events use `/monitoring`,
 which works with the same-origin CSP. The proxy skips authentication for this
 path but forwards only POST envelopes up to 1 MB for this DSN's org, project,
-and region. It rejects all tunnel requests when Sentry is disabled.
+and region. It rejects all tunnel requests when Sentry is disabled. It sends on
+only the report, never the visitor's request headers (IP address, user agent,
+language, cookies, referrer).
 Errors are captured in the browser, Node.js, and edge runtimes. Traces are sampled
 at 100% in development and 10% in production. Session Replay is disabled.
 Automatic identity, request payload, query-value, database-value, and console
 breadcrumb collection is disabled to match the application's data policy.
+`beforeSend` and `beforeSendSpan` remove what these settings miss: the user agent
+and URL queries in performance data, and page URL queries in stack frames.
+Reports still contain URL paths with record IDs, the browser's locale and time
+zone, and its memory and processor count.
 
 For readable production stack traces, configure the build before deploying:
 
