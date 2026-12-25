@@ -64,18 +64,38 @@ describe('reflection autosave', () => {
         expect(actions.save).not.toHaveBeenCalled()
     })
 
-    it('saves a pending edit when leaving before the debounce fires', async () => {
-        await act(async () => root.render(<ReflectionEntryForm />))
-        const textarea = container.querySelector('textarea')!
+    async function type(index: number, text: string) {
+        const textarea = container.querySelectorAll('textarea')[index]
         await act(async () => {
-            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Neu')
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, text)
             textarea.dispatchEvent(new Event('input', { bubbles: true }))
         })
+    }
+    async function save() {
+        await act(async () => [...container.querySelectorAll('button')].find(button => button.textContent?.includes('Jetzt speichern'))!.click())
+        const data = actions.save.mock.lastCall![1] as Record<string, { text: string }>
+        return Object.values(data).map(answer => answer.text)
+    }
+
+    it('saves only the answers that changed since the last save, also cleared ones', async () => {
+        await act(async () => root.render(<ReflectionEntryForm />))
+        await type(0, 'Neu')
+        expect(await save()).toEqual(['Neu'])
+        await type(1, '')
+        actions.save.mockResolvedValueOnce({ error: 'Nicht gespeichert' })
+        expect(await save()).toEqual([''])
+        await type(2, 'Auch neu')
+        expect(await save()).toEqual(['', 'Auch neu'])
+        await act(async () => root.unmount())
+    })
+
+    it('saves a pending edit when leaving before the debounce fires', async () => {
+        await act(async () => root.render(<ReflectionEntryForm />))
+        await type(0, 'Neu')
         await act(async () => root.unmount())
         expect(actions.save).toHaveBeenCalledTimes(1)
         const [organizationId, data] = actions.save.mock.calls[0]
         expect(organizationId).toBe('org')
-        expect(Object.values(data).map(v => (v as { text: string }).text)).toContain('Neu')
-        expect(Object.values(data).map(v => (v as { text: string }).text)).toContain('Gespeichert')
+        expect(Object.values(data).map(v => (v as { text: string }).text)).toEqual(['Neu'])
     })
 })

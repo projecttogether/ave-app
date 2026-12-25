@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { createPeriodAutosave } from '@/lib/forms/period-autosave'
 import { qualitativePeriodAdapter } from '@/lib/forms/qualitative-entry'
 const mocks = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn() }))
 vi.mock('@/app/actions/qualitative', () => ({ getQualitativeResponses: mocks.load, saveAllQualitativeResponses: mocks.save }))
@@ -30,4 +31,24 @@ it('propagates errors and lets the next save retry', async () => {
   const adapter = qualitativePeriodAdapter(vi.fn())
   await expect(adapter.save(period, {})).rejects.toThrow('Frozen')
   await expect(adapter.save(period, {})).resolves.toBeUndefined()
+})
+it('saves only the answers that changed since the last save', async () => {
+  mocks.load.mockResolvedValue({ data: { a: { text: 'A' }, b: { text: 'B' }, c: { text: '' } }, canWrite: true })
+  const editor = createPeriodAutosave(qualitativePeriodAdapter(vi.fn()))
+  const answer = (key: string, text: string) => editor.edit(period, previous => ({ ...previous, [key]: { text } }))
+  const sent = () => mocks.save.mock.lastCall![3]
+  await editor.select(period)
+  answer('a', 'A2')
+  await editor.save()
+  expect(sent()).toEqual({ a: { text: 'A2' } })
+  // Cleared answers count as changed, and a failed save's changes are sent again.
+  mocks.save.mockResolvedValueOnce({ error: 'Offline' })
+  answer('b', '')
+  await editor.save()
+  // Opening the period again after the failure keeps the edits, not the other answers.
+  mocks.load.mockResolvedValue({ data: { a: { text: 'A2' }, b: { text: 'B' }, c: { text: 'Someone else' } }, canWrite: true })
+  mocks.save.mockResolvedValueOnce({ error: 'Offline' })
+  await editor.select(period)
+  await editor.save()
+  expect(sent()).toEqual({ b: { text: '' } })
 })
