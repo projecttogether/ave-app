@@ -11,6 +11,8 @@ export type PeriodAdapter<T> = {
   /** `canWrite` defaults to true; false opens the period for viewing only. */
   load: (period: ReportingPeriod) => Promise<{ data: T; frozen: boolean; canWrite?: boolean }>
   save: (period: ReportingPeriod, data: T) => Promise<void>
+  /** What to save of `data`, given what was loaded or saved last; without it, everything. */
+  changes?: (saved: T, data: T) => T
   onError: (error: unknown, phase: 'load' | 'save', period: ReportingPeriod) => void
 }
 
@@ -22,6 +24,8 @@ type Draft<T> = {
   period: ReportingPeriod
   adapter: PeriodAdapter<T>
   data: T | null
+  /** The data as loaded or saved last. */
+  saved: T | null
   revision: number
   savedRevision: number
   loading: boolean
@@ -96,7 +100,7 @@ export function createPeriodAutosave<T>(adapter: PeriodAdapter<T>, delay = 2000)
           const attemptedRevision = draft.revision
           draft.writing = write
           try {
-            await write.adapter.save(draft.period, write.data)
+            await write.adapter.save(draft.period, write.adapter.changes?.(draft.saved!, write.data) ?? write.data)
           } catch (error) {
             if (draft.revision === attemptedRevision) throw error
             // An edit arrived while this request was in flight. Its timer may
@@ -111,6 +115,7 @@ export function createPeriodAutosave<T>(adapter: PeriodAdapter<T>, delay = 2000)
           }
           draft.writes.shift()
           draft.writing = undefined
+          draft.saved = write.data
           draft.savedRevision = write.revision
           draft.lastSaved = new Date()
           publish()
@@ -144,7 +149,7 @@ export function createPeriodAutosave<T>(adapter: PeriodAdapter<T>, delay = 2000)
     const key = reportingPeriodKey(period)!
     let draft = drafts.get(key)
     if (!draft) {
-      draft = { period: { ...period }, adapter: selectedAdapter, data: null, revision: 0, savedRevision: 0,
+      draft = { period: { ...period }, adapter: selectedAdapter, data: null, saved: null, revision: 0, savedRevision: 0,
         writes: [],
         loading: true, ready: false, saving: false, frozen: false, canWrite: true, lastSaved: null, error: null }
       drafts.set(key, draft)
@@ -162,7 +167,7 @@ export function createPeriodAutosave<T>(adapter: PeriodAdapter<T>, delay = 2000)
       if (request !== generation) return
       // Retain failed edits when revisiting a period; loading refreshes its
       // freeze status without replacing an unsaved draft.
-      if (draft.revision === draft.savedRevision) draft.data = loaded.data
+      if (draft.revision === draft.savedRevision) draft.data = draft.saved = loaded.data
       draft.ready = true
       draft.frozen = loaded.frozen
       draft.canWrite = loaded.canWrite ?? true

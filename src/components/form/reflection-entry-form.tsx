@@ -26,7 +26,11 @@ import type {
 } from '@/lib/reflection/constants'
 import type { QuestionConfig, ResponseValue } from '@/lib/questions/types'
 import { evaluateQuestionnaire } from '@/lib/questions/completion'
+import { changedAnswers } from '@/lib/questions/changed-answers'
+import { createPendingWrites } from '@/lib/forms/pending-writes'
 import { Loader2, Save, FileText, CheckCircle2 } from 'lucide-react'
+
+const writes = createPendingWrites()
 
 function buildEmptyFormData(): ReflectionFormData {
     const data: ReflectionFormData = {}
@@ -57,6 +61,8 @@ export function ReflectionEntryForm({ indicatorSlug }: ReflectionEntryFormProps 
     // The form data as loaded from the server. Only user edits differ from it,
     // so re-renders (e.g. when the organization arrives) never trigger a save.
     const loadedRef = useRef(formData)
+    // The answers as loaded or saved last; a save sends only what differs from them.
+    const savedRef = useRef(formData)
     const saveTimerRef = useRef<NodeJS.Timeout | null>(null)
     // Edits waiting for the debounce; flushed on unmount so navigation keeps them.
     const pendingRef = useRef<ReflectionFormData | null>(null)
@@ -76,8 +82,9 @@ export function ReflectionEntryForm({ indicatorSlug }: ReflectionEntryFormProps 
                 }
                 setOrganization(org)
 
-                const { data, canWrite } = await getReflectionResponses(org.id)
+                const { data, canWrite } = await writes.read(org.id, () => getReflectionResponses(org.id))
                 loadedRef.current = data
+                savedRef.current = data
                 setFormData(data)
                 setCanWrite(canWrite)
             } catch (err) {
@@ -96,7 +103,12 @@ export function ReflectionEntryForm({ indicatorSlug }: ReflectionEntryFormProps 
         if (!organization || !canWrite) return
         setSaving(true)
         try {
-            const result = await saveAllReflectionResponses(organization.id, dataToSave)
+            // One save after the other: each compares with what the one before saved.
+            const result = await writes.write(organization.id, async () => {
+                const result = await saveAllReflectionResponses(organization.id, changedAnswers(savedRef.current, dataToSave))
+                if (!result?.error) savedRef.current = dataToSave
+                return result
+            })
             if (result?.error) {
                 toast({
                     title: 'Fehler beim automatischen Speichern',
