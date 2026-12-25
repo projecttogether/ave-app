@@ -1,11 +1,9 @@
+import { suppressTracing } from '@sentry/nextjs'
+
 export type SentryTunnelTarget = { orgId: string; projectId: string; region?: string }
 
 export const SENTRY_TUNNEL_PATHS = new Set(['/monitoring', '/monitoring/'])
 
-/**
- * Next.js matches rewrites case-insensitively, so `/MONITORING` reaches the tunnel
- * rewrite too. The proxy must check every path the rewrite accepts.
- */
 export function isSentryTunnelPath(pathname: string): boolean {
   return SENTRY_TUNNEL_PATHS.has(pathname.toLowerCase())
 }
@@ -43,10 +41,8 @@ export function sentryTunnelUrl(target: SentryTunnelTarget): string {
 }
 
 /**
- * The tunnel rewrite (next.config.ts) forwards any numeric org and project to
- * `o<org>.ingest.sentry.io`. Only this app's own project may pass, so the server cannot
- * be used to relay envelopes to other Sentry accounts. Returns the HTTP status for a
- * rejected request, or null when the request may continue to the rewrite.
+ * Only envelopes for this app's own project may pass. Returns the HTTP status for a
+ * rejected request, or null when the request may be forwarded.
  */
 export function rejectSentryTunnelRequest(
   target: SentryTunnelTarget | null,
@@ -66,4 +62,32 @@ export function rejectSentryTunnelRequest(
   const length = Number(request.contentLength)
   if (!/^\d+$/.test(request.contentLength) || length > SENTRY_TUNNEL_MAX_BYTES) return 413
   return null
+}
+
+/**
+ * Sends an accepted envelope to Sentry. Only the body goes out: the visitor's request
+ * headers hold their IP address, user agent, and language.
+ */
+export async function forwardSentryEnvelope(target: SentryTunnelTarget, request: Request): Promise<Response> {
+  const host = ['o' + target.orgId, 'ingest', target.region, 'sentry.io'].filter(Boolean).join('.')
+  try {
+    const body = await request.arrayBuffer()
+    const response = await suppressTracing(() => fetch(`https://${host}/api/${target.projectId}/envelope/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-sentry-envelope' },
+      body,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(30_000),
+    }))
+    await response.body?.cancel()
+    // The browser SDK pauses sending when Sentry reports a rate limit.
+    const headers = new Headers({ 'Cache-Control': 'no-store' })
+    for (const name of ['Retry-After', 'X-Sentry-Rate-Limits']) {
+      const value = response.headers.get(name)
+      if (value) headers.set(name, value)
+    }
+    return new Response(null, { status: response.status, headers })
+  } catch {
+    return new Response(null, { status: 502, headers: { 'Cache-Control': 'no-store' } })
+  }
 }

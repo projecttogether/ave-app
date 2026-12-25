@@ -4,7 +4,7 @@ import { NextResponse } from "next/server"
 import { contentSecurityPolicy } from "@/lib/security/csp"
 import { sentryOptions } from "@/lib/sentry-options"
 import { validRouterState } from "@/lib/security/router-state"
-import { isSentryTunnelPath, rejectSentryTunnelRequest, sentryTunnelTarget } from "@/lib/security/sentry-tunnel"
+import { forwardSentryEnvelope, isSentryTunnelPath, rejectSentryTunnelRequest, sentryTunnelTarget } from "@/lib/security/sentry-tunnel"
 
 const sentryTunnel = sentryOptions.enabled ? sentryTunnelTarget(sentryOptions.dsn) : null
 
@@ -55,17 +55,17 @@ const authProxy = NextAuth(authConfig).auth((request) => {
 
 export default function proxy(...args: Parameters<typeof authProxy>) {
   const [request] = args
-  // Proxy runs before the Sentry tunnel rewrite. The tunnel carries no session,
-  // so it skips authentication and only forwards this app's own Sentry project.
+  // The Sentry tunnel carries no session, so it skips authentication. It is answered
+  // here and only forwards to this app's own Sentry project.
   if (isSentryTunnelPath(request.nextUrl.pathname)) {
     const status = rejectSentryTunnelRequest(sentryTunnel, {
       method: request.method,
       searchParams: request.nextUrl.searchParams,
       contentLength: request.headers.get('content-length'),
     })
-    return status
-      ? new NextResponse(null, { status, headers: { 'Cache-Control': 'no-store' } })
-      : NextResponse.next()
+    return status || !sentryTunnel
+      ? new NextResponse(null, { status: status ?? 404, headers: { 'Cache-Control': 'no-store' } })
+      : forwardSentryEnvelope(sentryTunnel, request)
   }
   if (!validRouterState(request.headers)) {
     return new NextResponse(null, { status: 400, headers: { 'Cache-Control': 'no-store' } })

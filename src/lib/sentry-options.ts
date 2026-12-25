@@ -28,8 +28,22 @@ export const sentryOptions = {
   beforeSend(event) {
     for (const exception of event.exception?.values ?? []) {
       if (exception.value) exception.value = stripQueryDetails(exception.value)
+      // Browser errors without a source file name the full page URL instead.
+      for (const frame of exception.stacktrace?.frames ?? []) {
+        if (frame.filename) frame.filename = frame.filename.split(/[?#]/)[0]
+      }
     }
     if (event.message) event.message = stripQueryDetails(event.message)
     return event
+  },
+  // Span attributes that ignore `dataCollection`: Next.js records the request URL
+  // with its query, and the SDK adds the user agent to web vitals.
+  beforeSendSpan(span) {
+    const attributes = span.attributes
+    if (!attributes) return span
+    delete attributes['user_agent.original']
+    const target = attributes['http.target']
+    if (typeof target === 'string') attributes['http.target'] = target.split('?')[0]
+    return span
   },
 } satisfies Parameters<typeof init>[0]
